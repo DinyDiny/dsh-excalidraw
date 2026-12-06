@@ -26,6 +26,9 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+// When the script runs through `npm run`, npm points at its own CLI entry; using
+// it with process.execPath avoids the Windows EINVAL from spawning a .cmd file.
+const NPM_CLI = process.env.npm_execpath || ''
 const GH = process.platform === 'win32' ? 'gh.exe' : 'gh'
 const GIT = 'git'
 const BRANCH = 'main'
@@ -64,7 +67,7 @@ function run(cmd, args, options) {
     encoding: 'utf8',
     env: process.env,
     timeout: opts.timeout ?? 0,
-    shell: false,
+    shell: opts.shell === true,
   })
   if (res.error) fail(cmd + ' ' + args.join(' ') + ' could not start: ' + res.error.message)
   const out = (res.stdout ?? '') + (res.stderr ?? '')
@@ -75,9 +78,20 @@ function run(cmd, args, options) {
   return out
 }
 
-function tryRun(cmd, args) {
-  const res = spawnSync(cmd, args, { cwd: ROOT, stdio: 'pipe', encoding: 'utf8', shell: false })
+function tryRun(cmd, args, shell) {
+  const res = spawnSync(cmd, args, { cwd: ROOT, stdio: 'pipe', encoding: 'utf8', shell: shell === true })
   return { ok: res.status === 0, out: ((res.stdout ?? '') + (res.stderr ?? '')).trim() }
+}
+
+/** Run npm, using the CLI entry from npm run, or a shell on Windows. */
+function runNpm(args, options) {
+  if (NPM_CLI !== '') return run(process.execPath, [NPM_CLI].concat(args), options)
+  return run(NPM, args, Object.assign({}, options, { shell: process.platform === 'win32' }))
+}
+
+function tryRunNpm(args) {
+  if (NPM_CLI !== '') return tryRun(process.execPath, [NPM_CLI].concat(args))
+  return tryRun(NPM, args, process.platform === 'win32')
 }
 
 function git(args, opts) {
@@ -139,7 +153,7 @@ if (dirty !== '') fail('working tree is not clean', 'Commit or stash these first
 const existingTag = tryRun(GIT, ['rev-parse', '-q', '--verify', 'refs/tags/' + tag])
 if (existingTag.ok) fail('tag ' + tag + ' already exists')
 
-const who = tryRun(NPM, ['whoami'])
+const who = tryRunNpm(['whoami'])
 const npmUser = who.ok ? who.out.split(/\r?\n/).pop() : ''
 if (!skipPublish && !who.ok) {
   console.warn('    npm: not logged in on this machine (publish will need npm login or a token in ~/.npmrc).')
@@ -158,7 +172,7 @@ if (dryRun) {
 
 /* 2. build */
 step(2, 'Build (fonts data, editor assets, client.js)')
-run(NPM, ['run', 'build'])
+runNpm(['run', 'build'])
 const afterBuild = git(['status', '--porcelain'], { capture: true }).trim()
 if (afterBuild !== '') {
   fail('build changed tracked files', 'Commit the regenerated files first, then re-run:\n' + afterBuild)
@@ -166,14 +180,14 @@ if (afterBuild !== '') {
 
 if (runTests) {
   step('2.5', 'Tests (npm test)')
-  run(NPM, ['test'], { timeout: 10 * 60 * 1000 })
+  runNpm(['test'], { timeout: 10 * 60 * 1000 })
 } else {
   console.log('    tests skipped (pass --tests to run npm test; it can hang on Windows)')
 }
 
 /* 3. bump + commit */
 step(3, 'Bump to ' + version + ' and commit')
-run(NPM, ['version', version, '--no-git-tag-version', '--allow-same-version'])
+runNpm(['version', version, '--no-git-tag-version', '--allow-same-version'])
 git(['add', 'package.json', 'package-lock.json'])
 git(['commit', '-m', 'chore(release): ' + tag])
 console.log('    committed chore(release): ' + tag)
@@ -185,7 +199,9 @@ if (skipPublish) {
   step(4, 'Publish ' + pkg.name + '@' + version + ' to npm')
   const publishArgs = ['publish', '--access', 'public', '--ignore-scripts']
   if (otp) publishArgs.push('--otp=' + otp)
-  const res = spawnSync(NPM, publishArgs, { cwd: ROOT, stdio: 'inherit', env: process.env, shell: false })
+  const res = NPM_CLI !== ''
+    ? spawnSync(process.execPath, [NPM_CLI].concat(publishArgs), { cwd: ROOT, stdio: 'inherit', env: process.env, shell: false })
+    : spawnSync(NPM, publishArgs, { cwd: ROOT, stdio: 'inherit', env: process.env, shell: process.platform === 'win32' })
   if (res.status !== 0) {
     console.error([
       '',
@@ -206,7 +222,7 @@ if (skipPublish) {
 /* 5. verify registry */
 if (!skipPublish) {
   step(5, 'Verify the registry')
-  run(NPM, ['view', pkg.name + '@' + version, 'version'], { capture: true })
+  runNpm(['view', pkg.name + '@' + version, 'version'], { capture: true })
   const tarballUrl = registryTarball(pkg.name, version)
   const tarballOk = await waitForTarball(tarballUrl)
   if (tarballOk) {
