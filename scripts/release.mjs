@@ -116,7 +116,7 @@ function registryTarball(name, version) {
   return 'https://registry.npmjs.org/' + escaped + '/-/' + name.split('/').pop() + '-' + version + '.tgz'
 }
 
-async function waitForTarball(url) {
+async function waitForUrl(url, label) {
   const deadline = Date.now() + TARBALL_WAIT_MS
   let attempts = 0
   while (Date.now() < deadline) {
@@ -128,10 +128,14 @@ async function waitForTarball(url) {
       // network hiccup: keep polling
     }
     const left = Math.max(0, Math.round((deadline - Date.now()) / 1000))
-    console.log('    tarball not available yet (' + attempts + '), ' + left + 's left...')
+    console.log('    ' + label + ' not visible yet (' + attempts + '), ' + left + 's left...')
     await sleep(TARBALL_POLL_MS)
   }
   return false
+}
+
+async function waitForTarball(url) {
+  return waitForUrl(url, 'tarball')
 }
 
 /* 1. preflight */
@@ -221,16 +225,17 @@ if (skipPublish) {
 
 /* 5. verify registry */
 if (!skipPublish) {
-  step(5, 'Verify the registry')
-  runNpm(['view', pkg.name + '@' + version, 'version'], { capture: true })
+  step(5, 'Verify the registry (npm processes new versions asynchronously)')
+  // A 404 here is normal for a few minutes; only warn, never abort a publish
+  // that the registry already accepted.
+  const versionUrl = 'https://registry.npmjs.org/' + pkg.name.replace('/', '%2f') + '/' + version
+  const metaOk = await waitForUrl(versionUrl, 'version')
+  if (metaOk) console.log('    version metadata: 200')
+  else console.warn('    WARNING: version metadata is still 404 after 10 minutes; check https://www.npmjs.com/package/' + pkg.name)
   const tarballUrl = registryTarball(pkg.name, version)
   const tarballOk = await waitForTarball(tarballUrl)
-  if (tarballOk) {
-    console.log('    tarball: ' + tarballUrl + ' (200)')
-  } else {
-    console.warn('    WARNING: metadata is published but the tarball is still 404 after 10 minutes.')
-    console.warn('    npm processes new packages asynchronously; re-check later: ' + tarballUrl)
-  }
+  if (tarballOk) console.log('    tarball: ' + tarballUrl + ' (200)')
+  else console.warn('    WARNING: the tarball is still 404 after 10 minutes; re-check later: ' + tarballUrl)
 }
 
 /* 6. tag + push */
