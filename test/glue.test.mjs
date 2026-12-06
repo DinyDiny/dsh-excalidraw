@@ -79,6 +79,7 @@ async function mount(t, options = {}) {
     effects: [],
     disposers: [],
     logs: [],
+    promptSections: [],
   }
   const ctx = {
     effect(fn, label) {
@@ -86,6 +87,28 @@ async function mount(t, options = {}) {
       state.effects.push(label)
       if (typeof disposer === 'function') state.disposers.push(disposer)
       return disposer
+    },
+    // Cordis' optional-service form: the plugin must stay mountable when a
+    // composition has no `systemPrompt`.
+    inject(deps, callback) {
+      const wanted = Array.isArray(deps) ? deps : [deps]
+      if (wanted.includes('systemPrompt') && options.systemPrompt !== false) {
+        const promptCtx = {
+          effect: (fn) => {
+            const disposer = fn()
+            if (typeof disposer === 'function') state.disposers.push(disposer)
+            return disposer
+          },
+          systemPrompt: {
+            section(spec) {
+              state.promptSections.push(spec)
+              return () => {}
+            },
+          },
+        }
+        callback(promptCtx)
+      }
+      return () => {}
     },
     webServer: {
       register(route) {
@@ -172,9 +195,9 @@ test('the plugin exports its cordis identity, Config schema and apply', () => {
   ])
 })
 
-test('apply registers ten exact routes, the two asset prefixes and four tools', async (t) => {
+test('apply registers eleven exact routes, the two asset prefixes and five tools', async (t) => {
   const { state } = await mount(t)
-  assert.equal(state.routes.length, 12)
+  assert.equal(state.routes.length, 13)
   const prefixes = state.routes.filter((route) => route.kind === 'prefix').map((route) => route.path).sort()
   assert.deepEqual(prefixes, ['/excalidraw/editor-assets', '/excalidraw/fonts'])
   for (const path of prefixes) {
@@ -185,12 +208,12 @@ test('apply registers ten exact routes, the two asset prefixes and four tools', 
     state.routes.filter((route) => route.kind === 'exact').map((route) => route.path).sort(),
     Object.values(ROUTE_PATHS).sort(),
   )
-  assert.equal(new Set(state.routes.map((route) => route.path)).size, 12)
+  assert.equal(new Set(state.routes.map((route) => route.path)).size, 13)
   for (const route of state.routes.filter((entry) => entry.kind === 'exact')) {
     assert.equal(route.kind, 'exact')
     assert.equal(typeof route.handler, 'function')
   }
-  assert.deepEqual(state.tools.map((definition) => definition.name).sort(), ['excalidraw_export', 'excalidraw_import', 'excalidraw_open', 'excalidraw_refresh'])
+  assert.deepEqual(state.tools.map((definition) => definition.name).sort(), ['excalidraw_current', 'excalidraw_export', 'excalidraw_import', 'excalidraw_open', 'excalidraw_refresh'])
   for (const definition of state.tools) {
     assert.equal(typeof definition.description, 'string')
     assert.ok(definition.description.length > 40)
@@ -208,8 +231,8 @@ test('apply registers ten exact routes, the two asset prefixes and four tools', 
 
 test('disposing every effect empties the registries', async (t) => {
   const { state } = await mount(t)
-  assert.equal(state.routes.length, 12)
-  assert.equal(state.tools.length, 4)
+  assert.equal(state.routes.length, 13)
+  assert.equal(state.tools.length, 5)
   for (const disposer of state.disposers.reverse()) disposer()
   assert.deepEqual(state.routes, [])
   assert.deepEqual(state.tools, [])
@@ -366,6 +389,48 @@ test('POST /delete removes a scene, its files and its index entry', async (t) =>
     body: { session: 'session-1', slug: '../escape' },
   })
   assert.equal(badSlug.statusCode, 400, 'a path-like slug never reaches the filesystem')
+})
+
+test('the editor reports its scene and excalidraw_current answers from that report', async (t) => {
+  const { state, cwd } = await mount(t)
+  const store = createStore({ root: join(cwd, '.dsh/excalidraw'), watch: false })
+  await store.writeScene({ slug: 'first', name: 'First', document: DOCUMENT })
+  await store.writeScene({
+    slug: 'newer',
+    name: 'Newer',
+    document: {
+      ...DOCUMENT,
+      elements: [...DOCUMENT.elements, { id: 't1', type: 'text', x: 1, y: 2, width: 30, height: 20, text: 'hello' }],
+    },
+  })
+  store.close()
+
+  const reported = await call(state, ROUTE_PATHS.active, {
+    url: `${ROUTE_PATHS.active}?session=session-1`,
+    method: 'POST',
+    body: { session: 'session-1', slug: 'first' },
+  })
+  assert.equal(reported.statusCode, 200)
+  assert.equal(json(reported).active.slug, 'first')
+  const read = await call(state, ROUTE_PATHS.active, { url: `${ROUTE_PATHS.active}?session=session-1` })
+  assert.equal(json(read).active.slug, 'first')
+
+  const tool = toolOf(state, 'excalidraw_current')
+  const value = await tool.execute({}, { signal: { throwIfAborted() {} } })
+  assert.equal(value.ok, true, JSON.stringify(value))
+  // The reported scene wins over the newer file on disk: this is the difference
+  // the model used to guess wrong about.
+  assert.equal(value.slug, 'first')
+  assert.equal(value.active, true)
+  assert.equal(value.elements, 1)
+  assert.deepEqual(value.kinds, { rectangle: 1 })
+  assert.equal(value.summary[0].type, 'rectangle')
+
+  // An explicit slug still inspects another scene without claiming it is active.
+  const other = await tool.execute({ slug: 'newer' }, { signal: { throwIfAborted() {} } })
+  assert.equal(other.slug, 'newer')
+  assert.equal(other.active, false)
+  assert.equal(other.kinds.text, 1)
 })
 
 test('scenes/scene/rev expose a seeded scene with ETag and 304', async (t) => {
@@ -1009,7 +1074,7 @@ test('a second mount of the same plugin warns instead of failing the web boot (r
   // the first registration (the guard returns a no-op disposer).
   plugin.apply(ctx, {})
   const warnings = state.logs.filter(([level, args]) => level === 'warn' && String(args[0]).includes('already mounted'))
-  assert.equal(warnings.length, 12, 'one warning per duplicate route')
+  assert.equal(warnings.length, 13, 'one warning per duplicate route')
 })
 
 

@@ -168,7 +168,7 @@ flowchart LR
   OTHER --> DISK
 ```
 
-**宿主一半**（`index.js` + `lib/`）—— 一个 cordis 插件，注册 HTTP 路由、四个模型工具和按工作区划分的场景存储。存储负责索引、单调版本号、原子写入、跨进程锁，以及把外部改动收进来的 `fs.watch`（watch 不可用时降级为低频轮询）。
+**宿主一半**（`index.js` + `lib/`）—— 一个 cordis 插件，注册 HTTP 路由、五个模型工具和按工作区划分的场景存储。存储负责索引、单调版本号、原子写入、跨进程锁，以及把外部改动收进来的 `fs.watch`（watch 不可用时降级为低频轮询）。
 
 **客户端一半**（`client.js`，由 `src/` 构建）—— 一个模块加载器 bundle，挂载右侧边栏编辑器标签页（`ctx.betterSidebar.registerTab` 和原生 `sidebar.right.pane.tab` 插槽）以及 `conversation.view` 的 SVG 视图。Excalidraw 本身在第一次渲染标签页时才加载，所以从不打开编辑器的页面不付任何代价。
 
@@ -182,8 +182,9 @@ flowchart LR
 | `excalidraw_refresh` | `{ sceneId?, name?, slug? }` | 从 Excalidraw+ MCP 服务器把场景拉到工作区存储。 |
 | `excalidraw_open` | `{ slug? }` | 让界面打开或聚焦某个已存储的场景。 |
 | `excalidraw_export` | `{ slug?, format? }` | 在场景旁边写出 `<scenesDir>/<slug>.svg`。 |
+| `excalidraw_current` | `{ slug? }` | 读取编辑器标签页**当前正在显示**的场景（标签页会把选择上报到 `/excalidraw/api/active`），返回元素数量、类型分布和一份紧凑的元素摘要。`active: false` 表示没有标签页上报，只能退回到最新的场景。 |
 
-每个工具都返回 `{ ok, slug, file, elements, revision, opened }`（失败时另有 `error`/`message`），所以智能体可以连续操作，而不必把文件读回来。
+每个工具都返回一个规范化结果（`ok`、`slug`、`file`，以及 `elements`、`revision`、`active`、`kinds` 等工具专属字段），并附带一段简短的文字投影，所以智能体可以连续操作，而不必把文件读回来。
 
 ## HTTP API
 
@@ -196,6 +197,7 @@ flowchart LR
 | `/excalidraw/api/scene` | GET | 单个场景文档（ETag + 304） |
 | `/excalidraw/api/save` | POST | 编辑器的自动保存（`{ session, slug, scene }`） |
 | `/excalidraw/api/delete` | POST | 删除场景：文档、meta、导出 SVG、索引条目 |
+| `/excalidraw/api/active` | POST / GET | 上报或读取编辑器标签页当前显示的场景（`{ session, slug, name? }`） |
 | `/excalidraw/api/rev` | GET | 轻量版本轮询（含 `pollMs`） |
 | `/excalidraw/api/focus` | GET | 最新的自动打开指针 |
 | `/excalidraw/api/refresh` | POST | 从 Excalidraw+ 拉取 |

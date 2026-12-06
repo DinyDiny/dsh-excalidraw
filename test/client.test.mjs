@@ -181,7 +181,10 @@ function makeCtx() {
 
 test('client.js is a single module-loader registration for this package', () => {
   const { mod } = loadBundle();
-  assert.equal(mod.id, MANIFEST.name);
+  // The module table keys on the Loader row name (cordis.patch.yml), which stays
+  // `dsh-excalidraw` even though npm publishes the package as
+  // `dsh-excalidraw-plus`.
+  assert.equal(mod.id, 'dsh-excalidraw');
   assert.equal(typeof mod.factory, 'function');
   const plugin = mod.factory(() => makeReactStub());
   assert.equal(typeof plugin.apply, 'function');

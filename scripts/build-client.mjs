@@ -27,6 +27,27 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 
+/**
+ * The module id this bundle registers under.
+ *
+ * It must be the Loader row's name from `cordis.patch.yml`, not the npm
+ * package name: the package is published as `dsh-excalidraw-plus`, but a
+ * profile keeps loading the row as `dsh-excalidraw`, and the browser module
+ * table keys on the row name.
+ */
+function moduleIdOf(packageManifest) {
+  try {
+    const patch = read('cordis.patch.yml')
+    const match = /^[ \t]*name:[ \t]*['"]?([A-Za-z0-9@/._-]+)['"]?[ \t]*$/m.exec(patch)
+    if (match !== null) return match[1]
+  } catch {
+    // A package without a bundle patch falls back to its own name.
+  }
+  return packageManifest.name
+}
+
+const MODULE_ID = moduleIdOf(manifest)
+
 /** Where the host serves the editor's own assets (fonts). */
 const ASSET_BASE = '/excalidraw/editor-assets'
 
@@ -135,7 +156,7 @@ const banner = [
 const body = [
   banner,
   'window.__ModuleLoader__.load({',
-  `  id: ${JSON.stringify(manifest.name)},`,
+  `  id: ${JSON.stringify(MODULE_ID)},`,
   '  factory(require) {',
   "    const React = require('react');",
   '',
@@ -181,5 +202,5 @@ const body = [
 const target = path.join(ROOT, 'client.js')
 fs.writeFileSync(target, body)
 const size = fs.statSync(target).size
-console.log(`client.js: ${(size / 1024 / 1024).toFixed(2)} MiB (id=${manifest.name})`)
+console.log(`client.js: ${(size / 1024 / 1024).toFixed(2)} MiB (id=${MODULE_ID})`)
 if (size > 16 * 1024 * 1024) throw new Error(`client.js is ${size} bytes; the client bundle must stay under 16 MiB`)

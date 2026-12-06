@@ -620,6 +620,14 @@ export function createEditorPlugin(React, options = {}) {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [body])
 
+    // Tell the host which scene this tab is showing: `excalidraw_current` and
+    // the agent's answers about "my canvas" read this report, so they never
+    // have to guess from file timestamps.
+    useEffect(() => {
+      if (body === null || sessionId === undefined) return
+      postJson('/active', { session: sessionId, slug: body.slug, name: body.slug }).catch(() => {})
+    }, [body, sessionId])
+
     // Poll the store revision: a host write (an agent tool, another editor)
     // reloads the canvas unless the user has unsaved work, which raises a
     // banner instead. A revision whose document is identical to ours is only

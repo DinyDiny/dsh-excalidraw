@@ -67,7 +67,7 @@ once. `index.json`'s `entry.file` records the actual name and `entry.fingerprint
 
 ## 3. HTTP API (host half)
 
-Mounted under the plugin's route prefix `/excalidraw/api` (ten exact routes, plus
+Mounted under the plugin's route prefix `/excalidraw/api` (eleven exact routes, plus
 the `/excalidraw/fonts/`, `/excalidraw/fonts-extra/` and `/excalidraw/editor-assets/`
 prefixes). All responses are JSON with `cache-control: no-store`; all handlers are
 `try/catch`-ed and return a JSON error body (never an HTML stack trace).
@@ -85,6 +85,7 @@ if it cannot. Never default to `process.cwd()`.
 | `GET /excalidraw/api/rev` | `session?` (`sessionId?`) | `{ revision, focus?, pollMs }`; `304` when `if-none-match` matches; must stay < 1 ms hot. Its ETag is `"rev-<revision>"` before a focus exists and `"rev-<revision>-<focus.at>"` after, so a focus write invalidates a cached poll. **Only what `/rev` itself issues matches** — `"rev-<revision>"` (no focus) or `"rev-<revision>-<focus.at>"`. The `rev-` namespace keeps a scene ETag (`"<revision>-<slug>"`) from ever aliasing it, numeric slug or not. `pollMs` is the host's `pollIntervalMs` (clamped 500–10000) and is the interval the client polls with |
 | `POST /excalidraw/api/save` | `{ session?, slug?, name?, scene }` | the editor's autosave: `{ ok: true, slug, file, name, sceneId, elements, updatedAt, revision }`. `scene` is a whole Excalidraw document (`elements` + `appState` + `files`); the body bound follows `maxSceneBytes` |
 | `POST /excalidraw/api/delete` | `{ session?, slug }` | delete one scene: `{ ok: true, slug, revision, scenes }`. Removes the document, its meta sidecar, any exported `<slug>.svg` and the index entry, then bumps the revision. A missing scene is 400 `no-scene`; a malformed slug is 400 `bad-request` and never reaches the filesystem |
+| `POST /excalidraw/api/active` | `{ session?, slug, name? }` | the editor's report of the scene it is showing: `{ ok: true, active: { slug, name, at } }`. Held in host memory per session (`GET /excalidraw/api/active?session=…` reads it back); a restart loses it and the next mounted tab re-reports |
 | `POST /excalidraw/api/diagnostic` | `{ session?, stage, detail }` | one appended line in `<scenesDir>/client-diagnostic.log` (OS temp when no session resolves); `{ ok: true, file }`. The browser half's only channel to the host log |
 | `POST /excalidraw/api/refresh` | `{ session?, sceneId?, slug?, name? }` | same as the tool result (§4); failures are `{ ok: false, error, message }` with the status from the table below |
 
@@ -128,6 +129,20 @@ Behaviour: resolve token → MCP `initialize` + `notifications/initialized` →
 write scene + meta atomically → bump revision → (if `autoOpen`) ask the sidebar to
 open the tab → return. A second tool `excalidraw_open` (`{ slug? }`) only opens the
 tab. Failures return `{ ok: false, error, message }`, never throw.
+
+```jsonc
+// name: excalidraw_current
+{ "slug": "architecture" }   // optional; defaults to the scene the tab reports
+```
+
+Returns `{ ok: true, slug, name, file, active, revision, elements, kinds, summary, truncated }`.
+`active` is `true` only when the editor tab reported this slug through
+`POST /excalidraw/api/active`; otherwise the newest stored scene is used and
+`active` is `false`, so the model can say it is looking at a fallback.
+`summary` lists up to 80 live elements as `{ type, text?, x, y, width, height }`
+and `kinds` counts them per Excalidraw type. A prompt section
+(`dsh-excalidraw:canvas`, order 90) tells the model to call this tool before
+answering questions about "my canvas" instead of guessing from file timestamps.
 
 ```jsonc
 // name: excalidraw_export

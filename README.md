@@ -168,7 +168,7 @@ flowchart LR
   OTHER --> DISK
 ```
 
-**Host half** (`index.js` + `lib/`) — a cordis plugin that registers the HTTP routes, the four model tools and a per-workspace scene store. The store owns the index, the monotonic revision, atomic writes, a cross-process lock and an `fs.watch` that adopts external edits (degrading to a low-frequency poll when watching is unavailable).
+**Host half** (`index.js` + `lib/`) — a cordis plugin that registers the HTTP routes, the five model tools and a per-workspace scene store. The store owns the index, the monotonic revision, atomic writes, a cross-process lock and an `fs.watch` that adopts external edits (degrading to a low-frequency poll when watching is unavailable).
 
 **Client half** (`client.js`, built from `src/`) — one module-loader bundle that mounts the right-sidebar editor tab (`ctx.betterSidebar.registerTab` and the native `sidebar.right.pane.tab` slot) and the `conversation.view` SVG view. Excalidraw itself is materialised on the first tab render, so a page that never opens the editor pays nothing.
 
@@ -182,8 +182,9 @@ flowchart LR
 | `excalidraw_refresh` | `{ sceneId?, name?, slug? }` | Pull a scene from the Excalidraw+ MCP server into the workspace store. |
 | `excalidraw_open` | `{ slug? }` | Ask the UI to open or focus a stored scene. |
 | `excalidraw_export` | `{ slug?, format? }` | Write `<scenesDir>/<slug>.svg` next to the scene. |
+| `excalidraw_current` | `{ slug? }` | Read the scene the editor tab is showing **right now** (the tab reports its selection to `/excalidraw/api/active`), with element counts, kinds and a compact element summary. `active: false` means no tab has reported and the newest scene was used. |
 
-Each returns `{ ok, slug, file, elements, revision, opened }` (plus `error`/`message` on failure), so an agent can chain steps without reading the file back.
+Each returns a canonical result object (`ok`, `slug`, `file`, plus tool-specific fields such as `elements`, `revision`, `active` or `kinds`) with a short text projection, so an agent can chain steps without reading the file back.
 
 ## HTTP API
 
@@ -196,6 +197,7 @@ Every route is behind DSH's host browser gate (`ctx.connection.requestRejection`
 | `/excalidraw/api/scene` | GET | One scene document (ETag + 304) |
 | `/excalidraw/api/save` | POST | The editor's autosave (`{ session, slug, scene }`) |
 | `/excalidraw/api/delete` | POST | Delete a scene: document, meta sidecar, exported SVG, index entry |
+| `/excalidraw/api/active` | POST / GET | Report or read the scene the editor tab is showing (`{ session, slug, name? }`) |
 | `/excalidraw/api/rev` | GET | Cheap revision poll (`pollMs` included) |
 | `/excalidraw/api/focus` | GET | Newest auto-open pointer |
 | `/excalidraw/api/refresh` | POST | Pull from Excalidraw+ |

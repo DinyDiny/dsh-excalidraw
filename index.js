@@ -27,6 +27,7 @@ const z = typeof zImport === 'function' ? zImport : zImport?.default ?? zImport
 import { createConfigSchema, resolveConfig } from './lib/config.js'
 import { resolveToken } from './lib/token.js'
 import { createStore } from './lib/store.js'
+import { createActiveSceneRegistry } from './lib/active.js'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -138,11 +139,16 @@ export function apply(ctx, config) {
     },
   })
 
+  // Which scene each conversation's editor tab is showing, reported by the
+  // browser half and read back by `excalidraw_current` and `/excalidraw/api/active`.
+  const activeScenes = createActiveSceneRegistry()
+
   const tools = createTools({
     config: resolved,
     resolveSession: sessionResolver.resolve,
     resolveToken: resolveMcpToken,
     storeFor,
+    activeScenes,
     mcpFactory: createMcpClient,
     logger,
   })
@@ -166,6 +172,7 @@ export function apply(ctx, config) {
     resolveToken: resolveMcpToken,
     refresh: tools.refresh,
     storeFor,
+    activeScenes,
     // Every mounted workspace's focus pointer, so auto-open is not limited to
     // whichever workspace this host resolved last.
     listExtraFonts,
@@ -234,6 +241,7 @@ export function apply(ctx, config) {
     [ROUTE_PATHS.scene]: routes.scene,
     [ROUTE_PATHS.save]: routes.save,
     [ROUTE_PATHS.delete]: routes.remove,
+    [ROUTE_PATHS.active]: routes.active,
     [ROUTE_PATHS.diagnostic]: routes.diagnostic,
     [ROUTE_PATHS.rev]: routes.rev,
     [ROUTE_PATHS.refresh]: routes.refresh,
@@ -248,6 +256,24 @@ export function apply(ctx, config) {
       () => ctx.tools.register(definition),
       `dsh-excalidraw: tool ${definition.name}`,
     )
+  }
+
+  // ── Model context ──────────────────────────────────────────────────────
+  // The editor tab is the only place that knows which scene is on screen, so
+  // the prompt names the tool that asks it, and the tool answers from the
+  // browser report instead of the newest file.
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['systemPrompt'], (promptCtx) => {
+      promptCtx.effect(() => promptCtx.systemPrompt.section({
+        name: 'dsh-excalidraw:canvas',
+        order: 90,
+        text: 'A live Excalidraw editor sits beside this conversation. It shows one scene at a time and saves every change to '
+          + '`<workspace>/.dsh/excalidraw/<slug>.excalidraw`. When the user asks what you can see on their canvas, which drawing they mean, or '
+          + 'to describe or inspect what they drew, call `excalidraw_current`: it returns the scene the editor is showing right now plus a '
+          + 'compact element summary (types, texts, positions). Do not guess from file timestamps — the newest file is not necessarily the '
+          + 'one on screen.',
+      }), 'dsh-excalidraw: canvas prompt')
+    })
   }
 
   // ── Teardown ───────────────────────────────────────────────────────────

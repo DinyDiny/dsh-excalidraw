@@ -1,10 +1,10 @@
 /**
  * GENERATED FILE — edit the sources under src/ and run `npm run build`.
- * sources-signature: 2e60e1f310310419
+ * sources-signature: c70da7d05ac42992
  * Registers the dsh-excalidraw client half into DSH's browser module table.
  */
 window.__ModuleLoader__.load({
-  id: "dsh-excalidraw-plus",
+  id: "dsh-excalidraw",
   factory(require) {
     const React = require('react');
 
@@ -2299,6 +2299,14 @@ function createEditorPlugin(React, options = {}) {
       if (body !== null) savedVersionRef.current = versionOf(body.elements)
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [body])
+
+    // Tell the host which scene this tab is showing: `excalidraw_current` and
+    // the agent's answers about "my canvas" read this report, so they never
+    // have to guess from file timestamps.
+    useEffect(() => {
+      if (body === null || sessionId === undefined) return
+      postJson('/active', { session: sessionId, slug: body.slug, name: body.slug }).catch(() => {})
+    }, [body, sessionId])
 
     // Poll the store revision: a host write (an agent tool, another editor)
     // reloads the canvas unless the user has unsaved work, which raises a
