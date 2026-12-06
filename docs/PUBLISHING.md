@@ -84,6 +84,10 @@ description:
 - `icon` is optional and **raster only** (png/jpg/webp on a GitHub host) — this
   package ships an SVG, so leave it out and the card falls back to the avatar.
 - Do not edit the generated READMEs, and do not put comments in the YAML.
+- The **repository must be at least one day old** before the listing gate
+  passes. That check re-runs by itself (roughly 24h after the repository is
+  created), so there is nothing to resubmit, push, or reopen; it is the only
+  gate that needs time.
 
 CI checks the filename, the URL shape, the category and the description; a
 maintainer reads whether the description is accurate. After merge the site and
