@@ -4,7 +4,7 @@
  * Registers the dsh-excalidraw client half into DSH's browser module table.
  */
 window.__ModuleLoader__.load({
-  id: "dsh-excalidraw",
+  id: "dsh-excalidraw-plus",
   factory(require) {
     const React = require('react');
 

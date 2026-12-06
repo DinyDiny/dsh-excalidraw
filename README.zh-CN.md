@@ -8,6 +8,7 @@
   <a href="LICENSE"><img alt="许可证：MIT" src="https://img.shields.io/badge/license-MIT-4d6bfe.svg"></a>
   <img alt="Node.js ≥ 22.19" src="https://img.shields.io/badge/node-%E2%89%A522.19-4d6bfe.svg">
   <img alt="DSH 0.2.x" src="https://img.shields.io/badge/DSH-0.2.x-4d6bfe.svg">
+  <a href="https://www.npmjs.com/package/dsh-excalidraw-plus"><img alt="npm" src="https://img.shields.io/npm/v/dsh-excalidraw-plus?color=4d6bfe"></a>
   <img alt="界面：English / 中文" src="https://img.shields.io/badge/UI-English%20%2F%20%E4%B8%AD%E6%96%87-4d6bfe.svg">
 </p>
 
@@ -74,7 +75,13 @@
 
 这个包是自包含的：`client.js`（Excalidraw + 插件本体，React 走 DSH 提供的外部模块）和编辑器字体都已提交，**安装时不需要构建**。
 
-直接从 GitHub 安装：
+从 npm 安装：
+
+```sh
+dsh plugin --profile desktop add dsh-excalidraw-plus
+```
+
+从 GitHub 安装（跟进 `main` 最新代码）：
 
 ```sh
 dsh plugin --profile desktop add "github:DinyDiny/dsh-excalidraw"
@@ -86,6 +93,8 @@ dsh plugin --profile desktop add "github:DinyDiny/dsh-excalidraw"
 git clone https://github.com/DinyDiny/dsh-excalidraw.git
 dsh plugin --profile desktop add ./dsh-excalidraw
 ```
+
+> npm 包名是 **`dsh-excalidraw-plus`**：裸名 `dsh-excalidraw` 属于这个项目所延续的上游。
 
 CLI 提示时重启 DSH（或者接受插件管理器给出的重启提示）。包里的 `cordis.patch.yml` 会自己插入 `excalidraw` 这一行配置，不需要再配别的。
 

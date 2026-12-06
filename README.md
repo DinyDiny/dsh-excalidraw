@@ -8,6 +8,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-4d6bfe.svg"></a>
   <img alt="Node.js ≥ 22.19" src="https://img.shields.io/badge/node-%E2%89%A522.19-4d6bfe.svg">
   <img alt="DSH 0.2.x" src="https://img.shields.io/badge/DSH-0.2.x-4d6bfe.svg">
+  <a href="https://www.npmjs.com/package/dsh-excalidraw-plus"><img alt="npm" src="https://img.shields.io/npm/v/dsh-excalidraw-plus?color=4d6bfe"></a>
   <img alt="UI: English / 中文" src="https://img.shields.io/badge/UI-English%20%2F%20%E4%B8%AD%E6%96%87-4d6bfe.svg">
 </p>
 
@@ -74,7 +75,13 @@ No screenshot round-trip. No Excalidraw+ account required. Nothing leaves your m
 
 The bundle is self-contained: `client.js` (Excalidraw + the plugin, React left external) and the editor fonts are committed, so installing needs **no build step**.
 
-Install straight from GitHub:
+From npm:
+
+```sh
+dsh plugin --profile desktop add dsh-excalidraw-plus
+```
+
+From GitHub, for the tip of `main`:
 
 ```sh
 dsh plugin --profile desktop add "github:DinyDiny/dsh-excalidraw"
@@ -86,6 +93,8 @@ dsh plugin --profile desktop add "github:DinyDiny/dsh-excalidraw"
 git clone https://github.com/DinyDiny/dsh-excalidraw.git
 dsh plugin --profile desktop add ./dsh-excalidraw
 ```
+
+> The npm package is **`dsh-excalidraw-plus`**: the bare name `dsh-excalidraw` belongs to the upstream project this one grew out of.
 
 Restart DSH when the CLI asks (or accept the Plugin Manager's restart prompt). The bundle's own `cordis.patch.yml` inserts the `excalidraw` row — there is nothing else to configure.
 
