@@ -23,6 +23,8 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
+    "README.zh-CN.md",
+    "CONTRIBUTING.md",
     "docs/**",
     "src/fonts-data.mjs",
     "fonts/**",

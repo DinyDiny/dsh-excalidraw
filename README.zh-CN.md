@@ -287,6 +287,7 @@ npm run render -- test/fixtures/app-scene.json /tmp/scene.svg
 | [`docs/HOST-NOTES.md`](docs/HOST-NOTES.md)、[`docs/CLIENT-NOTES.md`](docs/CLIENT-NOTES.md)、[`docs/RENDERER-NOTES.md`](docs/RENDERER-NOTES.md) | 各半的实现笔记 |
 | [`docs/PUBLISHING.md`](docs/PUBLISHING.md) | 打包、npm 发布、社区目录收录 |
 | [`TUTORIAL.md`](TUTORIAL.md) | 从一张图到侧边栏实况的分步教程 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 基本规则、开发环境与 PR 清单 |
 
 ## 许可证
 

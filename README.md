@@ -287,6 +287,7 @@ The tests are deliberately boring to run: no network, no `~/.dsh`, no user font 
 | [`docs/HOST-NOTES.md`](docs/HOST-NOTES.md), [`docs/CLIENT-NOTES.md`](docs/CLIENT-NOTES.md), [`docs/RENDERER-NOTES.md`](docs/RENDERER-NOTES.md) | Per-half implementation notes |
 | [`docs/PUBLISHING.md`](docs/PUBLISHING.md) | Packaging, npm publishing, community catalog |
 | [`TUTORIAL.md`](TUTORIAL.md) | A step-by-step walkthrough, from a scene to a live sidebar |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Ground rules, setup and the PR checklist |
 
 ## License
 
