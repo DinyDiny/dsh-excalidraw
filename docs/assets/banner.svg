@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" width="1280" height="340" role="img" aria-label="dsh-excalidraw — draw with Excalidraw inside DSH; the agent reads the same scene">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080c18"/>
+      <stop offset="0.55" stop-color="#0c1327"/>
+      <stop offset="1" stop-color="#111d3d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.82" cy="0.12" r="0.8">
+      <stop offset="0" stop-color="#4d6bfe" stop-opacity="0.42"/>
+      <stop offset="0.55" stop-color="#4d6bfe" stop-opacity="0.09"/>
+      <stop offset="1" stop-color="#4d6bfe" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.02" cy="1.05" r="0.62">
+      <stop offset="0" stop-color="#b06bff" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#b06bff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="1.7" cy="1.7" r="1.7" fill="#9db1ff" opacity="0.12"/>
+    </pattern>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4d6bfe"/>
+      <stop offset="0.55" stop-color="#7f8cff"/>
+      <stop offset="1" stop-color="#b06bff"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.11"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.03"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="340" fill="url(#bg)"/>
+  <rect width="1280" height="340" fill="url(#dots)"/>
+  <rect width="1280" height="340" fill="url(#glow)"/>
+  <rect width="1280" height="340" fill="url(#glow2)"/>
+
+  <!-- logo plate -->
+  <rect x="72" y="104" width="128" height="128" rx="32" fill="url(#plate)" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
+  <rect x="98" y="130" width="42" height="32" rx="9" fill="none" stroke="#8fa3ff" stroke-width="4"/>
+  <rect x="150" y="194" width="42" height="30" rx="9" fill="none" stroke="#c3a2ff" stroke-width="4"/>
+  <path d="M140 146h20a12 12 0 0 1 12 12v20" fill="none" stroke="url(#accent)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M166 182l6 8 6-8" fill="none" stroke="#a99bff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- wordmark -->
+  <text x="236" y="158" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="54" font-weight="700" fill="#f2f5ff" letter-spacing="-1.4">dsh<tspan fill="#8fa3ff">-</tspan>excalidraw</text>
+  <rect x="238" y="176" width="168" height="3" rx="1.5" fill="url(#accent)"/>
+
+  <text x="236" y="216" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="22" fill="#b9c6e4">Draw inside DSH — the agent reads the same scene.</text>
+  <text x="236" y="248" font-family="Inter, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif" font-size="20" fill="#8e9dc0">在 DSH 侧边栏里画图，智能体读到的就是同一份场景。</text>
+
+  <!-- chips -->
+  <g font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="600">
+    <rect x="236" y="272" width="120" height="28" rx="14" fill="#4d6bfe" fill-opacity="0.16" stroke="#6f86ff" stroke-opacity="0.45"/>
+    <text x="296" y="291" fill="#c9d5ff" text-anchor="middle">DSH plugin</text>
+
+    <rect x="368" y="272" width="118" height="28" rx="14" fill="#4d6bfe" fill-opacity="0.16" stroke="#6f86ff" stroke-opacity="0.45"/>
+    <text x="427" y="291" fill="#c9d5ff" text-anchor="middle">offline-first</text>
+
+    <rect x="498" y="272" width="72" height="28" rx="14" fill="#4d6bfe" fill-opacity="0.16" stroke="#6f86ff" stroke-opacity="0.45"/>
+    <text x="534" y="291" fill="#c9d5ff" text-anchor="middle">MIT</text>
+
+    <rect x="582" y="272" width="172" height="28" rx="14" fill="#4d6bfe" fill-opacity="0.16" stroke="#6f86ff" stroke-opacity="0.45"/>
+    <text x="668" y="291" fill="#c9d5ff" text-anchor="middle">bilingual UI · EN / 中文</text>
+  </g>
+
+  <!-- decorative canvas on the right -->
+  <g>
+    <rect x="924" y="76" width="300" height="192" rx="18" fill="#0b1020" stroke="#ffffff" stroke-opacity="0.12"/>
+    <rect x="940" y="92" width="268" height="160" rx="12" fill="#0f1730" stroke="#4d6bfe" stroke-opacity="0.32"/>
+    <rect x="964" y="112" width="88" height="42" rx="9" fill="none" stroke="#8fa3ff" stroke-width="2.5"/>
+    <text x="1008" y="138" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#aebcf0" text-anchor="middle">agent</text>
+    <rect x="1092" y="184" width="88" height="42" rx="9" fill="none" stroke="#c3a2ff" stroke-width="2.5"/>
+    <text x="1136" y="210" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="12" fill="#c7b6f5" text-anchor="middle">scene</text>
+    <path d="M1052 133h16v72h12" fill="none" stroke="#7f8cff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1082 199l10 6-10 6z" fill="#9c8cff"/>
+  </g>
+</svg>

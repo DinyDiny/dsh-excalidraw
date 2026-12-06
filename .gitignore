@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Local plugin state (per-workspace scenes written by the running plugin)
+.dsh/
+
+# Packed plugins / npm artefacts
+*.tgz
+*.tar.gz
+.npm/
+
+# Build and test output
+coverage/
+*.log
+npm-debug.log*
+
+# Editor and OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

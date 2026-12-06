@@ -1,0 +1,17 @@
+# Normalize text to LF so a checkout behaves the same on every OS.
+* text=auto eol=lf
+
+# Fonts and images are binary; never touch their bytes.
+*.woff2 binary
+*.woff binary
+*.ttf binary
+*.otf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+
+# Generated (but committed) artefacts keep LF too.
+client.js text eol=lf

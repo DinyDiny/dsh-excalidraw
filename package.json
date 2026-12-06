@@ -1,0 +1,101 @@
+{
+  "name": "dsh-excalidraw",
+  "version": "0.2.1",
+  "description": "A real Excalidraw editor in DSH's right sidebar, saving scenes into the workspace so the agent can read what you draw.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/**/*.js",
+    "src/client.mjs",
+    "src/renderer.mjs",
+    "src/editor/**",
+    "assets/**",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "docs/**",
+    "src/fonts-data.mjs",
+    "fonts/**",
+    "fonts/LICENSE-*",
+    "fonts/README.md",
+    "test/**",
+    "scripts/**",
+    "LICENSE",
+    "TUTORIAL.md",
+    "AGENTS.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "build": "node scripts/gen-fonts-data.mjs && node scripts/copy-editor-assets.mjs && node scripts/build-client.mjs",
+    "test": "node scripts/gen-fonts-data.mjs --check && node --test test/",
+    "render": "node scripts/render-scene.mjs",
+    "verify": "node scripts/gen-fonts-data.mjs --check && node --test test/ && node scripts/copy-editor-assets.mjs && node scripts/build-client.mjs && node --test test/client.test.mjs",
+    "prepack": "node scripts/gen-fonts-data.mjs && node scripts/copy-editor-assets.mjs && node scripts/build-client.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./cordis.patch.yml"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19",
+    "dsh": ">=0.2.1-rc.1 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-session": "*",
+    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/schemastery": "*"
+  },
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek",
+    "deepseek-harness",
+    "excalidraw",
+    "diagram",
+    "architecture",
+    "mcp"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": "DinyDiny",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DinyDiny/dsh-excalidraw.git"
+  },
+  "homepage": "https://github.com/DinyDiny/dsh-excalidraw#readme",
+  "bugs": {
+    "url": "https://github.com/DinyDiny/dsh-excalidraw/issues"
+  },
+  "devDependencies": {
+    "@excalidraw/excalidraw": "^0.18.1",
+    "esbuild": "^0.19.10",
+    "jsdom": "^25.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
+
