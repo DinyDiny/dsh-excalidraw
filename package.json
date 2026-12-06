@@ -41,6 +41,7 @@
     "build": "node scripts/gen-fonts-data.mjs && node scripts/copy-editor-assets.mjs && node scripts/build-client.mjs",
     "test": "node scripts/gen-fonts-data.mjs --check && node --test test/",
     "render": "node scripts/render-scene.mjs",
+    "release": "node scripts/release.mjs",
     "verify": "node scripts/gen-fonts-data.mjs --check && node --test test/ && node scripts/copy-editor-assets.mjs && node scripts/build-client.mjs && node --test test/client.test.mjs",
     "prepack": "node scripts/gen-fonts-data.mjs && node scripts/copy-editor-assets.mjs && node scripts/build-client.mjs"
   },

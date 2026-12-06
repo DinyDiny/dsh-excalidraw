@@ -43,6 +43,25 @@ Node.js `>= 22.19` is required. The suite is zero-dependency; the build needs `e
 4. If you changed rendering, include a before/after measurement or a scene file; `npm run render -- <scene.json> <out.svg>` is the quickest way to share one.
 5. Bilingual copy (UI strings, docs) should land in both languages: `locale/en.json` + `locale/zh.json`, and this README pair.
 
+## Releasing
+
+Releases are one command:
+
+```sh
+node scripts/release.mjs patch     # or minor / major / x.y.z
+```
+
+The script builds, bumps `package.json` + `package-lock.json`, commits, publishes
+`dsh-excalidraw-plus`, waits for the registry tarball, tags, pushes and opens the
+GitHub release. Add `--dry-run` to print the plan, `--tests` to run the suite, or
+`--otp=<code>` for authenticator-app accounts.
+
+Publishing needs npm auth. This account uses a security key, so the CLI cannot
+answer the 2FA prompt headlessly — keep a granular access token with **bypass 2FA**
+in `~/.npmrc` (never in the repository). The plugin is already listed in
+awesome-dsh-plugin, so version bumps need no catalog PR; the market index rebuilds
+from npm automatically.
+
 ## Reporting bugs
 
 Include the output of `GET /excalidraw/api/health`, the DSH version, the OS, and — for rendering problems — the scene file or a minimal JSON document that shows it. `.dsh/excalidraw/client-diagnostic.log` collects the browser-side side of connection problems.
@@ -89,6 +108,23 @@ npm test           # 字体检查 + node --test
 3. 跑 `npm test`。Windows 上有少数用例断言 POSIX 路径或对打开中的文件做 rename，会因环境原因失败——如果只看到这些，在 PR 里说明即可。
 4. 改了渲染就附上前后对比或一个场景文件；`npm run render -- <scene.json> <out.svg>` 是最快的分享方式。
 5. 双语文案（界面字符串、文档）两边都要落地：`locale/en.json` + `locale/zh.json`，以及这一对 README。
+
+## 发布
+
+发布只要一条命令：
+
+```sh
+node scripts/release.mjs patch     # 也可以 minor / major / x.y.z
+```
+
+脚本会依次构建、改 `package.json` + `package-lock.json`、提交、发布
+`dsh-excalidraw-plus`、等待 registry 上的 tarball、打 tag、推送并创建 GitHub
+release。加 `--dry-run` 只打印计划，加 `--tests` 跑测试，验证器 App 用户加
+`--otp=<验证码>`。
+
+发布需要 npm 认证。这个账号用的是安全密钥，命令行无法在无交互环境里完成 2FA 提示——
+把带 **bypass 2FA** 的 granular token 放在 `~/.npmrc`（不要放进仓库）。插件已经
+收录在 awesome-dsh-plugin，日常发版不需要再提列表 PR；市场索引会从 npm 自动重建。
 
 ## 报 Bug
 

@@ -14,6 +14,10 @@
   rebuild, so a stale `client.js` fails. Use `npm run build` after editing sources.
   The suite is zero-dependency and must not touch the network, `~/.dsh`, or the
   user's font directory.
+- **Releases**: `node scripts/release.mjs <patch|minor|major|x.y.z>` builds,
+  bumps, publishes `dsh-excalidraw-plus`, tags and opens the GitHub release; the
+  runbook is `.agents/skills/release-dsh-excalidraw/SKILL.md`. Never publish the
+  bare `dsh-excalidraw` name — it belongs to the upstream project.
 - Host routes all sit behind `ctx.connection.requestRejection`; the font routes
   accept only manifest names. Client code must reach services through
   `ctx.get(...)` (a bare `ctx.service` read throws in cordis).
