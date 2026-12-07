@@ -25,6 +25,11 @@
 - Host routes all sit behind `ctx.connection.requestRejection`; the font routes
   accept only manifest names. Client code must reach services through
   `ctx.get(...)` (a bare `ctx.service` read throws in cordis).
+- **Tool schemas**: DSH 0.2.2-rc.5+ rejects any object node whose
+  `additionalProperties` is missing or schema-valued ("harness.defineTool …
+  must be explicitly true or false") and the throw fails the whole plugin fiber,
+  so the Plugin Manager row shows 异常. Write `additionalProperties: true|false`
+  on every object node, including nested maps; `test/glue.test.mjs` enforces it.
 - The client half has two surfaces: the **right-sidebar Excalidraw editor**
   (`ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab`, the real
   `@excalidraw/excalidraw` component from `src/editor/`) and DSH's native

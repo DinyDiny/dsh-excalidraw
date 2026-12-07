@@ -65,6 +65,13 @@ the npm version on its next build. Verify with
     `npm test`, portable path assertions (`session`, `token`), and a bounded
     `rename` retry in the store race test (Windows refuses a replace while a
     reader holds the file — a real external writer retries too).
+  - **DSH 0.2.2-rc.5 compatibility fix (Plugin Manager showed 异常):** the new
+    host rejects a tool schema whose object node has a schema-valued
+    `additionalProperties`, and the throw fails the whole fiber. `kinds` in
+    `CURRENT_OUTPUT` was `additionalProperties: { type: 'number' }`; it is now
+    `true`. A regression test walks every tool schema. Reload an already-failed
+    entry by toggling it off/on in the Plugin Manager (the fiber does not retry
+    on its own).
 
 ## Environment gotchas (Windows)
 
