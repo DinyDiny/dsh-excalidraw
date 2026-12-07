@@ -229,6 +229,29 @@ test('apply registers eleven exact routes, the two asset prefixes and five tools
   assert.deepEqual(Object.keys(toolOf(state, 'excalidraw_export').parameters).sort(), ['format', 'slug'])
 })
 
+test('every object node in a tool schema states additionalProperties as a boolean (DSH 0.2.2-rc.5)', async (t) => {
+  // DSH validates tool schemas at registration and rejects any object node whose
+  // `additionalProperties` is missing or schema-valued; the throw fails the whole
+  // plugin fiber (the Plugin Manager row shows 异常 / error). A schema-valued map
+  // (`kinds: { type: 'object', additionalProperties: { type: 'number' } }`) was
+  // exactly that bug, so keep every object node explicitly true or false.
+  const { state } = await mount(t)
+  const offenders = []
+  const walk = (node, path) => {
+    if (node === null || typeof node !== 'object' || Array.isArray(node)) return
+    if (node.type === 'object' && typeof node.additionalProperties !== 'boolean') offenders.push(path)
+    for (const [name, child] of Object.entries(node.properties ?? {})) walk(child, `${path}.properties.${name}`)
+    if (node.items !== undefined) walk(node.items, `${path}.items`)
+  }
+  for (const definition of state.tools) {
+    for (const [name, schema] of Object.entries(definition.parameters ?? {})) {
+      walk(schema, `${definition.name}.parameters.${name}`)
+    }
+    walk(definition.output.schema, `${definition.name}.output.schema`)
+  }
+  assert.deepEqual(offenders, [], 'an object node without an explicit boolean additionalProperties fails plugin activation')
+})
+
 test('disposing every effect empties the registries', async (t) => {
   const { state } = await mount(t)
   assert.equal(state.routes.length, 13)
