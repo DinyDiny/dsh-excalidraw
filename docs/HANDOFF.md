@@ -48,6 +48,14 @@ the npm version on its next build. Verify with
   - npm exposes a new version asynchronously (version/tarball `404` for ~5–10
     minutes after a successful publish). The script now polls and only warns;
     it no longer aborts a completed publish.
+- **Unreleased after 0.2.3 (working tree):**
+  - **Canvas background presets** in the editor toolbar: `follow theme` plus
+    four light (white, paper, mist, sage) and four dark (black, ink, slate,
+    navy) presets. The choice is stored per device
+    (`dsh.excalidraw.editor-background`), saved with the scene through
+    `appState.viewBackgroundColor`, and the read-only view now paints the
+    scene's own colour (`renderScene({ background: '#hex' })`) instead of always
+    white — otherwise light strokes on a dark canvas vanished.
 - **0.2.4 (unreleased, 2026-12-07 late):** the client half never loaded on
   DSH 0.2.2-rc.5, so there was no right-sidebar tab even with an active host
   fiber. Two independent causes, both fixed:

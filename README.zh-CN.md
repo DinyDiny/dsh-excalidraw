@@ -170,7 +170,7 @@ flowchart LR
 
 **宿主一半**（`index.js` + `lib/`）—— 一个 cordis 插件，注册 HTTP 路由、五个模型工具和按工作区划分的场景存储。存储负责索引、单调版本号、原子写入、跨进程锁，以及把外部改动收进来的 `fs.watch`（watch 不可用时降级为低频轮询）。
 
-**客户端一半**（`client.js`，由 `src/` 构建）—— 一个模块加载器 bundle，挂载右侧边栏编辑器标签页（`ctx.betterSidebar.registerTab` 和原生 `sidebar.right.pane.tab` 插槽）以及 `conversation.view` 的 SVG 视图。Excalidraw 本身在第一次渲染标签页时才加载，所以从不打开编辑器的页面不付任何代价。
+**客户端一半**（`client.js`，由 `src/` 构建）—— 一个模块加载器 bundle，挂载右侧边栏编辑器标签页（`ctx.betterSidebar.registerTab` 和原生 `sidebar.right.pane.tab` 插槽）以及 `conversation.view` 的 SVG 视图。Excalidraw 本身在第一次渲染标签页时才加载，所以从不打开编辑器的页面不付任何代价。编辑器工具栏带一个**画布背景**选择器 —— 「跟随主题」外加四款浅色、四款深色预设（纯白、纯黑都在其中）—— 深色的应用主题不再把所有图都压成深色画布；选择按设备记忆并随场景保存，只读视图也会用同一个底色。
 
 **渲染器**（`src/renderer.mjs`）—— 一个纯函数、确定性的“场景 → SVG”，被只读视图、文件查看器、导出工具和保真度测试共用。它的输出和 Excalidraw 自己导出的结果做过逐像素对比，见 [`docs/FIDELITY.md`](docs/FIDELITY.md)。
 

@@ -288,6 +288,58 @@ test('editor language: auto follows DSH, an explicit choice wins, unknown locale
   assert.equal(dictFor('ja-JP')['scene.label'], 'Scene');
 });
 
+test('canvas background presets cover light and dark, with white and black', () => {
+  const { mod } = loadBundle();
+  const plugin = mod.factory(() => makeReactStub());
+  const { BACKGROUND_PRESETS, BACKGROUND_STORAGE_KEY, backgroundFor, presetById, dictFor } = plugin.__test.editor;
+  const colours = BACKGROUND_PRESETS.filter((preset) => typeof preset.color === 'string');
+  assert.equal(BACKGROUND_STORAGE_KEY, 'dsh.excalidraw.editor-background');
+  // Both halves must be present, and the two absolute ends are mandatory.
+  assert.ok(colours.includes(BACKGROUND_PRESETS.find((preset) => preset.color === '#ffffff')), 'a white preset exists');
+  assert.ok(colours.some((preset) => preset.color === '#000000'), 'a black preset exists');
+  const isLight = (hex) => {
+    const value = Number.parseInt(hex.slice(1), 16);
+    const [r, g, b] = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+    return (r * 299 + g * 587 + b * 114) / 1000 > 140;
+  };
+  const light = colours.filter((preset) => isLight(preset.color));
+  const dark = colours.filter((preset) => !isLight(preset.color));
+  assert.ok(light.length >= 3, `expected several light presets, got ${light.length}`);
+  assert.ok(dark.length >= 3, `expected several dark presets, got ${dark.length}`);
+  // Every preset is translated in both chrome languages.
+  for (const dict of [dictFor('en'), dictFor('zh')]) {
+    assert.equal(typeof dict['bg.label'], 'string');
+    for (const preset of BACKGROUND_PRESETS) assert.equal(typeof dict[preset.key], 'string', `${preset.key} is translated`);
+  }
+  // `auto` follows the theme, or the colour the scene already stored.
+  assert.equal(backgroundFor('auto', true, undefined), '#121212');
+  assert.equal(backgroundFor('auto', false, undefined), '#ffffff');
+  assert.equal(backgroundFor('auto', true, '#f7f4ed'), '#f7f4ed');
+  // An explicit preset beats the stored colour.
+  assert.equal(backgroundFor('white', true, '#111417'), '#ffffff');
+  assert.equal(backgroundFor('black', false, '#ffffff'), '#000000');
+  // Unknown or stale ids degrade to `auto` instead of blanking the canvas.
+  assert.equal(presetById('nope').id, 'auto');
+  assert.equal(presetById(undefined).id, 'auto');
+  assert.equal(backgroundFor('', true, undefined), '#121212');
+});
+
+test('the editor toolbar offers the background chooser', () => {
+  const { mod } = loadBundle();
+  const plugin = mod.factory(() => makeReactStub());
+  const ctx = makeCtx();
+  plugin.apply(ctx);
+  const body = ctx.rightBar.bodies.get('dsh-excalidraw/editor').component;
+  const tree = body({ sessionId: 'session-1', t: (key) => key, useTabInfo: () => ({ tab: { title: 'Excalidraw' } }) });
+  const bar = tree.children.find((child) => child !== null && child.props?.className === 'dsh-exc-bar');
+  const field = bar.children.flat().find((child) => child !== null && typeof child.props?.className === 'string' && child.props.className.includes('dsh-exc-bg'));
+  assert.ok(field !== undefined, 'the toolbar offers a canvas background chooser');
+  const select = field.children.find((child) => child !== null && child.props?.className === 'dsh-exc-select');
+  assert.equal(select.props.value, 'auto', 'the chooser starts by following the theme');
+  assert.equal(select.children.flat().length, plugin.__test.editor.BACKGROUND_PRESETS.length);
+  assert.deepEqual(select.children.flat().map((option) => option.props.value), plugin.__test.editor.BACKGROUND_PRESETS.map((preset) => preset.id));
+});
+
 test('apply registers exactly one tab, one viewer and one icon, then disposes them', () => {
   const { mod } = loadBundle();
   const plugin = mod.factory(() => makeReactStub());

@@ -931,7 +931,7 @@ function normalizePadding(value) {
  * Render an Excalidraw `elements` array to a standalone SVG string.
  *
  * @param {Array<object>} elements
- * @param {{ padding?: number, background?: boolean }} [options]
+ * @param {{ padding?: number, background?: boolean | string }} [options]
  * @returns {{ svg: string, width: number, height: number, bounds: object|null,
  *             rendered: number, skipped: Array<{id: any, type: any, reason: string}> }}
  */
@@ -939,7 +939,14 @@ export function renderScene(elements, options = {}) {
   const list = Array.isArray(elements) ? elements : [];
   const opts = options && typeof options === 'object' ? options : {};
   const padding = normalizePadding(opts.padding);
-  const background = opts.background === true;
+  // `true` keeps the historical white backing; a colour string paints exactly
+  // that colour, which is how a scene's own `appState.viewBackgroundColor`
+  // survives into the read-only view. An empty value means "no backing".
+  const background = opts.background === true
+    ? '#ffffff'
+    : typeof opts.background === 'string' && opts.background.trim() !== ''
+      ? cssColor(opts.background, '#ffffff')
+      : null;
 
   const byId = new Map();
   for (const el of list) {
@@ -961,10 +968,10 @@ export function renderScene(elements, options = {}) {
       `viewBox="${fmt(minX)} ${fmt(minY)} ${fmt(width)} ${fmt(height)}" fill="none">`,
   ];
 
-  if (background) {
+  if (background !== null) {
     svgParts.push(
       `<rect data-el="background" x="${fmt(minX)}" y="${fmt(minY)}" ` +
-        `width="${fmt(width)}" height="${fmt(height)}" fill="#ffffff"/>`,
+        `width="${fmt(width)}" height="${fmt(height)}" fill="${background}"/>`,
     );
   }
 

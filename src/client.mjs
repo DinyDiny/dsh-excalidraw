@@ -841,7 +841,12 @@ export function createPlugin(React) {
   function renderSafely(scene) {
     if (scene === null || scene === undefined) return null;
     try {
-      return renderScene(scene.elements, { padding: 24, background: true, files: scene.files });
+      // A scene that carries its own canvas colour keeps it here too: light
+      // strokes drawn on a dark canvas would otherwise disappear against the
+      // default white backing.
+      const stored = scene.appState !== null && typeof scene.appState === 'object' ? scene.appState.viewBackgroundColor : undefined;
+      const background = typeof stored === 'string' && stored.trim() !== '' ? stored : true;
+      return renderScene(scene.elements, { padding: 24, background, files: scene.files });
     } catch (error) {
       return { svg: '', width: 0, height: 0, error: String(error?.message ?? error) };
     }

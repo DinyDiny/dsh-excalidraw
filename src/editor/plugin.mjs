@@ -99,6 +99,67 @@ function writeLanguageChoice(id) {
   }
 }
 
+/** localStorage key holding the canvas background preset (per device). */
+export const BACKGROUND_STORAGE_KEY = 'dsh.excalidraw.editor-background'
+
+/**
+ * The canvas backgrounds offered in the tab toolbar.
+ *
+ * A dark DSH theme makes every Excalidraw canvas dark, which is wrong for
+ * diagrams meant to be read or exported on white. `auto` keeps the theme
+ * behaviour; every other entry is an explicit colour, with a light half and a
+ * dark half so both are one click away.
+ */
+export const BACKGROUND_PRESETS = Object.freeze([
+  { id: 'auto', key: 'bg.auto' },
+  { id: 'white', key: 'bg.white', color: '#ffffff' },
+  { id: 'paper', key: 'bg.paper', color: '#f7f4ed' },
+  { id: 'mist', key: 'bg.mist', color: '#eef2f7' },
+  { id: 'sage', key: 'bg.sage', color: '#eef4ec' },
+  { id: 'black', key: 'bg.black', color: '#000000' },
+  { id: 'ink', key: 'bg.ink', color: '#111417' },
+  { id: 'slate', key: 'bg.slate', color: '#1e2430' },
+  { id: 'navy', key: 'bg.navy', color: '#0d1a2b' },
+])
+
+/** The preset for a stored id, falling back to `auto`. */
+export function presetById(id) {
+  const wanted = typeof id === 'string' ? id : ''
+  return BACKGROUND_PRESETS.find((preset) => preset.id === wanted) ?? BACKGROUND_PRESETS[0]
+}
+
+/**
+ * The canvas colour a preset choice means.
+ *
+ * An explicit preset wins; `auto` keeps the colour the scene already stores
+ * (the editor saved it with the document) and otherwise follows the theme, with
+ * the same two defaults Excalidraw uses on its own.
+ */
+export function backgroundFor(choice, dark, storedColor) {
+  const preset = presetById(choice)
+  if (preset.color !== undefined) return preset.color
+  if (typeof storedColor === 'string' && storedColor.trim() !== '') return storedColor
+  return dark === true ? '#121212' : '#ffffff'
+}
+
+function readBackgroundChoice() {
+  try {
+    const stored = localStorage.getItem(BACKGROUND_STORAGE_KEY)
+    if (typeof stored === 'string' && presetById(stored).id === stored) return stored
+  } catch {
+    /* private mode or no storage */
+  }
+  return 'auto'
+}
+
+function writeBackgroundChoice(id) {
+  try {
+    localStorage.setItem(BACKGROUND_STORAGE_KEY, id)
+  } catch {
+    /* private mode or no storage */
+  }
+}
+
 const DICT = {
   en: {
     'tab.title': 'Excalidraw',
@@ -125,6 +186,16 @@ const DICT = {
     'lang.label': 'Editor language',
     'lang.auto': 'Automatic',
     'lang.auto.short': 'Auto',
+    'bg.label': 'Canvas background',
+    'bg.auto': 'Follow theme',
+    'bg.white': 'White',
+    'bg.paper': 'Paper',
+    'bg.mist': 'Mist',
+    'bg.sage': 'Sage',
+    'bg.black': 'Black',
+    'bg.ink': 'Ink',
+    'bg.slate': 'Slate',
+    'bg.navy': 'Navy',
   },
   zh: {
     'tab.title': 'Excalidraw',
@@ -151,6 +222,16 @@ const DICT = {
     'lang.label': '编辑器语言',
     'lang.auto': '跟随 DSH',
     'lang.auto.short': '自动',
+    'bg.label': '画布背景',
+    'bg.auto': '跟随主题',
+    'bg.white': '白色',
+    'bg.paper': '纸张',
+    'bg.mist': '雾蓝',
+    'bg.sage': '浅绿',
+    'bg.black': '纯黑',
+    'bg.ink': '墨黑',
+    'bg.slate': '石板',
+    'bg.navy': '深海',
   },
 }
 
@@ -430,6 +511,7 @@ export function createEditorPlugin(React, options = {}) {
     // `document.documentElement.lang` covers a host that does not inject it.
     const localeSnapshot = typeof props.useLocale === 'function' ? props.useLocale((value) => value) : undefined
     const [language, setLanguage] = useState(readLanguageChoice)
+    const [background, setBackground] = useState(readBackgroundChoice)
     const dshLocale = pickLocaleId(localeSnapshot)
       ?? (typeof document !== 'undefined' ? document.documentElement?.lang : undefined)
     const editorLanguage = resolveLanguage(language, dshLocale)
@@ -824,6 +906,29 @@ export function createEditorPlugin(React, options = {}) {
       h('span', { className: 'dsh-exc-chevron', 'aria-hidden': 'true' }, chevronIcon()),
     )
 
+    const backgroundOptions = BACKGROUND_PRESETS.map((preset) => h('option', {
+      key: preset.id,
+      value: preset.id,
+      title: typeof preset.color === 'string' ? `${t(preset.key)} · ${preset.color}` : t(preset.key),
+    }, t(preset.key)))
+
+    // The colour is applied to the live canvas and remembered per device; the
+    // scene keeps it too, because the editor autosaves `viewBackgroundColor`
+    // with the document. `auto` gives the theme behaviour back.
+    const chooseBackground = (event) => {
+      const next = presetById(event.target.value).id
+      setBackground(next)
+      writeBackgroundChoice(next)
+      const api = apiRef.current
+      if (api !== null && typeof api.updateScene === 'function') {
+        try {
+          api.updateScene({ appState: { viewBackgroundColor: backgroundFor(next, dark, body?.appState?.viewBackgroundColor) } })
+        } catch {
+          /* not mounted yet: initialData already carries the colour */
+        }
+      }
+    }
+
     const bar = confirmingDelete
       ? h('div', { className: 'dsh-exc-bar dsh-exc-confirm', role: 'alertdialog', 'aria-label': t('delete.ask') },
           h('span', { className: 'dsh-exc-confirm-text' }, `${t('delete.ask')} “${slug}”`),
@@ -867,6 +972,7 @@ export function createEditorPlugin(React, options = {}) {
               role: 'status',
               'aria-live': 'polite',
             }, statusText),
+        field('dsh-exc-bg', t('bg.label'), background, chooseBackground, backgroundOptions),
         field('dsh-exc-lang', t('lang.label'), language, (event) => {
           const next = event.target.value
           setLanguage(next)
@@ -901,7 +1007,12 @@ export function createEditorPlugin(React, options = {}) {
             key: body.slug,
             initialData: {
               elements: body.elements,
-              appState: initialAppState(body.appState),
+              appState: {
+                ...initialAppState(body.appState),
+                // The chosen preset wins; `auto` keeps the scene's own colour or
+                // the theme default, so opening a saved scene looks as it was.
+                viewBackgroundColor: backgroundFor(background, dark, body.appState?.viewBackgroundColor),
+              },
               files: body.files,
               scrollToContent: true,
             },
@@ -947,10 +1058,14 @@ export function createEditorPlugin(React, options = {}) {
   }
 
   return {
-    /** Test seam: pure language helpers, exercised from Node. */
+    /** Test seam: pure language and background helpers, exercised from Node. */
     __test: {
       EDITOR_LANGUAGES,
       LANGUAGE_STORAGE_KEY,
+      BACKGROUND_PRESETS,
+      BACKGROUND_STORAGE_KEY,
+      backgroundFor,
+      presetById,
       resolveLanguage,
       dictFor,
     },

@@ -274,6 +274,21 @@ test('background option paints a white backing rect', () => {
   assert.match(empty.svg, /data-el="background"/);
 });
 
+test('background accepts the scene colour, and unsafe colours fall back to white', () => {
+  // A scene saved on a dark canvas keeps that colour in the read-only view.
+  const dark = renderScene(elements, { background: '#111417' }).svg;
+  assert.match(dark, /data-el="background"/);
+  assert.match(dark, /fill="#111417"/);
+  // Anything that could break out of the attribute is not painted as given.
+  const hostile = renderScene(elements, { background: '#fff" onload="alert(1)' }).svg;
+  assert.match(hostile, /fill="#ffffff"/);
+  assert.ok(!hostile.includes('onload'));
+  // `false`, `undefined` and an empty value keep the backing off.
+  for (const background of [false, undefined, '']) {
+    assert.ok(!renderScene(elements, { background }).svg.includes('data-el="background"'));
+  }
+});
+
 test('sceneBounds unions valid geometry and returns null for nothing renderable', () => {
   assert.equal(sceneBounds([]), null);
   assert.equal(sceneBounds('nope'), null);
