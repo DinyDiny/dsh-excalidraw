@@ -98,12 +98,12 @@ function loadBundle({ dir = ROOT } = {}) {
   assert.ok(fs.existsSync(file), `client.js missing at ${file}; run scripts/build-client.mjs`);
   const source = fs.readFileSync(file, 'utf8');
   // Execute the bundle the way the browser module table does. It registers the
-  // same factory twice: under the package manifest name (DSH >= 0.2.2-rc.5) and
-  // under the Loader row name (older hosts).
+  // package manifest name (the id DSH >= 0.2.2-rc.5 requests) and, when the
+  // Loader row still differs from it, that row name too.
   // eslint-disable-next-line no-new-func
   new Function('window', source)(globalThis.window);
-  assert.equal(loaded.length, 2, 'client.js must register the two module ids');
-  const mod = loaded.find((entry) => entry.id === 'dsh-excalidraw') ?? loaded[0];
+  assert.ok(loaded.length >= 1, 'client.js must register its module');
+  const mod = loaded.find((entry) => entry.id === 'dsh-excalidraw-plus') ?? loaded[0];
   if (previous.window === undefined) delete globalThis.window; else globalThis.window = previous.window;
   if (previous.document === undefined) delete globalThis.document; else globalThis.document = previous.document;
   globalThis.fetch = previousFetch;
@@ -181,16 +181,16 @@ function makeCtx() {
 
 /* ---- build integrity ------------------------------------------------------------------------------------------------ */
 
-test('client.js registers the plugin under the package name and the Loader row name', () => {
+test('client.js registers under the package name the host requests', () => {
   const { mod, mods } = loadBundle();
-  // DSH >= 0.2.2-rc.5 names the browser module after the package manifest
-  // (`dsh-excalidraw-plus`) and never materialises a bundle that registers any
-  // other id; older hosts keyed the table on the Loader row (`dsh-excalidraw`).
-  // Both are registered, against one shared factory.
-  assert.deepEqual(mods.map((entry) => entry.id).sort(), ['dsh-excalidraw', 'dsh-excalidraw-plus']);
-  assert.equal(mods[0].factory, mods[1].factory, 'both ids must share one factory');
-  assert.equal(mod.id, 'dsh-excalidraw');
-  assert.equal(typeof mod.factory, 'function');
+  // DSH >= 0.2.2-rc.5 resolves the client half of a Loader row by package
+  // manifest name and rejects the module otherwise ("loaded without
+  // registering"), so the browser id is `package.json#name` — never the
+  // repository name, which on npm belongs to the upstream project.
+  const ids = mods.map((entry) => entry.id)
+  assert.ok(ids.includes('dsh-excalidraw-plus'), `unexpected module ids: ${ids.join(', ')}`)
+  for (const entry of mods) assert.equal(entry.factory, mods[0].factory, 'every id shares one factory')
+  assert.equal(typeof mod.factory, 'function')
   const plugin = mod.factory(() => makeReactStub());
   assert.equal(typeof plugin.apply, 'function');
   assert.ok(Array.isArray(plugin.inject));

@@ -30,6 +30,15 @@
   must be explicitly true or false") and the throw fails the whole plugin fiber,
   so the Plugin Manager row shows 异常. Write `additionalProperties: true|false`
   on every object node, including nested maps; `test/glue.test.mjs` enforces it.
+- **Module identity**: the Loader row `name` in `cordis.patch.yml` must be the
+  npm package name (`dsh-excalidraw-plus`), never the repository name. DSH
+  resolves that specifier from the profile and, for the client half, requires
+  the manifest it lands on to carry exactly that name
+  (`client-modules` `locatePkgJson`/`nearestPackage`). A mismatch silently drops
+  the browser module — no sidebar tab, no conversation view, no client errors —
+  while the host half keeps working. `scripts/build-client.mjs` registers the
+  bundle factory under the package name (and under the row name too when the two
+  ever differ).
 - The client half has two surfaces: the **right-sidebar Excalidraw editor**
   (`ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab`, the real
   `@excalidraw/excalidraw` component from `src/editor/`) and DSH's native

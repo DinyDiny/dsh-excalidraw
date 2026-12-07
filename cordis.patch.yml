@@ -3,12 +3,20 @@
 # Installed with:
 #   dsh plugin --profile <name> add <path-to-this-directory>
 #
+# The Loader row MUST name the npm package (`dsh-excalidraw-plus`), not the
+# repository. DSH resolves this specifier from the profile and, for the client
+# half, requires the manifest it lands on to carry exactly this name
+# (`client-modules` locatePkgJson/nearestPackage); a row name that differs from
+# `package.json#name` yields no browser module, so the tab and view never
+# register. The bare `dsh-excalidraw` name on npm belongs to the upstream
+# project and is never ours.
+#
 # Host half: registers the /excalidraw HTTP routes, the `excalidraw_refresh`
 # tool and the scene store under <cwd>/.dsh/excalidraw/.
 # Client half: registers the "Design" sidebar tab that renders those scenes.
 - insert:
     - id: excalidraw
-      name: 'dsh-excalidraw'
+      name: 'dsh-excalidraw-plus'
       config:
         mcpUrl: https://api.excalidraw.com/api/v1/mcp
         scenesDir: .dsh/excalidraw

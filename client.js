@@ -4700,5 +4700,4 @@ function createPlugin(React) {
   }
   // One factory, one instance, both generations of module id (see MODULE_IDS).
   window.__ModuleLoader__.load({ id: "dsh-excalidraw-plus", factory });
-  window.__ModuleLoader__.load({ id: "dsh-excalidraw", factory });
 })();
