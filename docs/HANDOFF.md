@@ -1,6 +1,6 @@
 # Handoff — dsh-excalidraw
 
-Internal maintainer notes. As of **2026-12-07 11:10 (+08)**. Read this first in a
+Internal maintainer notes. As of **2026-12-07 21:25 (+08)**. Read this first in a
 new session; `AGENTS.md` still owns the code rules, `docs/PUBLISHING.md` the
 distribution contract.
 
@@ -9,8 +9,8 @@ distribution contract.
 | Item | State |
 | --- | --- |
 | Repo | [DinyDiny/dsh-excalidraw](https://github.com/DinyDiny/dsh-excalidraw), public, `main` clean |
-| npm | `dsh-excalidraw-plus@0.2.2` is `latest`; tarball verified; bundle id `dsh-excalidraw` |
-| GitHub release | [v0.2.2](https://github.com/DinyDiny/dsh-excalidraw/releases/tag/v0.2.2) |
+| npm | `dsh-excalidraw-plus@0.2.3` is `latest` (15.1 MB, 308 files); bundle id `dsh-excalidraw` |
+| GitHub release | [v0.2.3](https://github.com/DinyDiny/dsh-excalidraw/releases/tag/v0.2.3) |
 | Community catalog | PR [#21457](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/21457) — **OPEN, UNSTABLE only because of the repository-age gate** |
 | Release policy | documented: `docs/PUBLISHING.md` §7 + the local skill (stable → `latest`, `x.y.z-pre` → `next`) |
 | Release script | `scripts/release.mjs`, `npm run release -- <patch\|minor\|major\|x.y.z>` |
@@ -36,8 +36,8 @@ the npm version on its next build. Verify with
   Never publish the bare name.
 - **0.2.1 shipped a broken client bundle id** (`dsh-excalidraw-plus` instead of
   the Loader row `dsh-excalidraw`). 0.2.2 fixes it by reading
-  `cordis.patch.yml` in `scripts/build-client.mjs`. Consider
-  `npm deprecate dsh-excalidraw-plus@0.2.1 "use 0.2.2"`.
+  `cordis.patch.yml` in `scripts/build-client.mjs`. Deliberately **not**
+  deprecated: 0.2.1 was `latest` for ~3 h and nothing installed from it.
 - 0.2.2 adds **`excalidraw_current`** + `POST/GET /excalidraw/api/active`: the
   editor tab reports the scene it is showing, so the model stops guessing from
   file timestamps. A system-prompt section (`dsh-excalidraw:canvas`, order 90)
@@ -48,9 +48,18 @@ the npm version on its next build. Verify with
   - npm exposes a new version asynchronously (version/tarball `404` for ~5–10
     minutes after a successful publish). The script now polls and only warns;
     it no longer aborts a completed publish.
-- **Unreleased working-tree changes (2026-12-07, after 0.2.2):**
-  - Release **policy is now written down** (`docs/PUBLISHING.md` §7, local skill):
-    a version ships a finished, verified change set — not every push. There is no
+- **0.2.3 (released 2026-12-07):**
+  - **DSH 0.2.2-rc.5 compatibility fix.** On that host 0.2.2 could not activate:
+    the Plugin Manager row showed 异常, and the fiber diagnostic was
+    `unsupported JSON schema: schema.properties.kinds.additionalProperties must be
+    explicitly true or false`. DSH now rejects a tool schema whose object node has
+    a missing or schema-valued `additionalProperties`, and the throw fails the
+    whole fiber (no routes, no tools, no tab). `kinds` in `CURRENT_OUTPUT` was
+    `additionalProperties: { type: 'number' }`; it is now `true`. A regression
+    test walks every tool schema. A failed fiber never retries by itself — toggle
+    the entry off/on in the Plugin Manager (or restart DSH) after fixing one.
+  - Release **policy is written down** (`docs/PUBLISHING.md` §7, local skill): a
+    version ships a finished, verified change set — not every push. There is no
     CI and no publish hook; nothing reaches npm except a person running the script.
   - The script now **runs `npm test` by default** (`--no-tests` to skip) and
     supports a **pre-release channel**: `x.y.z-pre` versions publish to `next`,
@@ -65,13 +74,6 @@ the npm version on its next build. Verify with
     `npm test`, portable path assertions (`session`, `token`), and a bounded
     `rename` retry in the store race test (Windows refuses a replace while a
     reader holds the file — a real external writer retries too).
-  - **DSH 0.2.2-rc.5 compatibility fix (Plugin Manager showed 异常):** the new
-    host rejects a tool schema whose object node has a schema-valued
-    `additionalProperties`, and the throw fails the whole fiber. `kinds` in
-    `CURRENT_OUTPUT` was `additionalProperties: { type: 'number' }`; it is now
-    `true`. A regression test walks every tool schema. Reload an already-failed
-    entry by toggling it off/on in the Plugin Manager (the fiber does not retry
-    on its own).
 
 ## Environment gotchas (Windows)
 
