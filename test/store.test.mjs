@@ -657,6 +657,24 @@ test('start() degrades to poll-only when the root cannot be created', async (t) 
 })
 
 
+/**
+ * Windows refuses `fs.rename` onto a file another handle has open (EPERM),
+ * so a reader racing an external atomic rewrite loses the odd round. A real
+ * external writer retries instead of failing, so the simulation does too;
+ * POSIX never hits this path.
+ */
+async function renameWithRetry(from, to, attempts = 12) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await rename(from, to)
+    } catch (error) {
+      const transient = error.code === 'EPERM' || error.code === 'EACCES' || error.code === 'EBUSY'
+      if (!transient || attempt >= attempts) throw error
+      await new Promise((done) => setTimeout(done, 15))
+    }
+  }
+}
+
 test('a read never records a fingerprint for bytes it did not return (review round 3)', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-excalidraw-read-race-'))
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 }))
@@ -679,7 +697,7 @@ test('a read never records a fingerprint for bytes it did not return (review rou
     const marker = `M${round}`
     // One atomic external rewrite races one read; both are awaited before the
     // index is inspected, so the assertion is deterministic per round.
-    const writing = writeFile(`${path}.round`, JSON.stringify(doc(marker))).then(() => rename(`${path}.round`, path))
+    const writing = writeFile(`${path}.round`, JSON.stringify(doc(marker))).then(() => renameWithRetry(`${path}.round`, path))
     const reading = store.readScene('architecture').catch(() => undefined)
     await writing
     const served = await reading

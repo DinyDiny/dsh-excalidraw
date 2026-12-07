@@ -5,6 +5,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 
 import {
   PROFILE_PATCH_FILE,
@@ -121,7 +122,7 @@ test('resolveToken prefers config, then the environment, then the profile', asyn
     source: 'profile',
   })
   assert.equal(reads.length, 1)
-  assert.equal(reads[0].path, `/profiles/desktop/${PROFILE_PATCH_FILE}`)
+  assert.equal(reads[0].path, join('/profiles/desktop', PROFILE_PATCH_FILE))
   assert.equal(reads[0].encoding, 'utf8')
 })
 

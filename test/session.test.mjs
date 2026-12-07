@@ -6,6 +6,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
 
 import { SessionError, createSessionResolver, sessionCwdOf, sceneRootOf } from '../lib/session.js'
 
@@ -67,8 +68,10 @@ test('sessionCwdOf prefers the live working directory, then the header cwd', () 
 })
 
 test('sceneRootOf resolves scenesDir against the session cwd and refuses a relative cwd', () => {
-  assert.equal(sceneRootOf('/work/one', '.dsh/excalidraw'), '/work/one/.dsh/excalidraw')
-  assert.equal(sceneRootOf('/work/one', '/abs/scenes'), '/abs/scenes')
+  // Expected values go through `resolve` so the test holds on Windows too: the
+  // contract is "resolved against the cwd", not "always POSIX separators".
+  assert.equal(sceneRootOf('/work/one', '.dsh/excalidraw'), resolve('/work/one', '.dsh/excalidraw'))
+  assert.equal(sceneRootOf('/work/one', '/abs/scenes'), resolve('/abs/scenes'))
   assert.throws(() => sceneRootOf('relative', '.dsh/excalidraw'), (error) => error.code === 'no-session')
 })
 
