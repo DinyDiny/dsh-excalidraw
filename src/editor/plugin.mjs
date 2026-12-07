@@ -912,12 +912,14 @@ export function createEditorPlugin(React, options = {}) {
     // scene keeps it too, because the editor autosaves `viewBackgroundColor`
     // with the document. `auto` gives the theme behaviour back.
     const chooseBackground = (next) => {
-      setBackground(next)
-      writeBackgroundChoice(next)
+      const choice = presetById(next).id
+      const colour = backgroundFor(choice, dark, body?.appState?.viewBackgroundColor)
+      setBackground(choice)
+      writeBackgroundChoice(choice)
       const api = apiRef.current
       if (api !== null && typeof api.updateScene === 'function') {
         try {
-          api.updateScene({ appState: { viewBackgroundColor: backgroundFor(next, dark, body?.appState?.viewBackgroundColor) } })
+          api.updateScene({ appState: { viewBackgroundColor: colour } })
         } catch {
           /* not mounted yet: initialData already carries the colour */
         }

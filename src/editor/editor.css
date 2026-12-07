@@ -342,3 +342,22 @@
   --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Microsoft YaHei", "Noto Sans SC", Roboto, Helvetica, Arial, sans-serif;
 }
+
+/* The canvas is the diagram, not chrome: draw it in literal colours.
+ *
+ * Excalidraw's dark theme stores every colour pre-inverted and flips the whole
+ * surface at paint time (`canvas { filter: invert(93%) hue-rotate(180deg) }`),
+ * so a stored white background renders black and a black one renders near-white.
+ * That is right for a dark-mode drawing app and wrong here: a diagram has one
+ * appearance, the one the SVG export and the read-only view show. Disabling the
+ * inversion makes the swatch you pick the colour you get, and keeps what the
+ * agent and the export see identical to the screen. Element colour swatches are
+ * un-inverted too, for the same reason.
+ */
+.dsh-exc-root .excalidraw.theme--dark canvas,
+.dsh-exc-root .excalidraw.theme--dark .color-picker__button,
+.dsh-exc-root .excalidraw.theme--dark .color-picker__button:hover::after,
+.dsh-exc-root .excalidraw.theme--dark .color-picker__button.active .color-picker__button-outline,
+.dsh-exc-root .excalidraw.theme--dark .color-picker-swatch {
+  filter: none;
+}
