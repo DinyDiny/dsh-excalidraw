@@ -1,6 +1,6 @@
 # Handoff — dsh-excalidraw
 
-Internal maintainer notes. As of **2026-12-07 22:45 (+08)**. Read this first in a
+Internal maintainer notes. As of **2026-12-07 23:05 (+08)**. Read this first in a
 new session; `AGENTS.md` still owns the code rules, `docs/PUBLISHING.md` the
 distribution contract.
 
@@ -9,8 +9,8 @@ distribution contract.
 | Item | State |
 | --- | --- |
 | Repo | [DinyDiny/dsh-excalidraw](https://github.com/DinyDiny/dsh-excalidraw), public, `main` clean |
-| npm | `dsh-excalidraw-plus@0.3.0` is `latest`; bundle id `dsh-excalidraw-plus` |
-| GitHub release | [v0.3.0](https://github.com/DinyDiny/dsh-excalidraw/releases/tag/v0.3.0) |
+| npm | `dsh-excalidraw-plus@0.3.1` is `latest`; bundle id `dsh-excalidraw-plus` |
+| GitHub release | [v0.3.1](https://github.com/DinyDiny/dsh-excalidraw/releases/tag/v0.3.1) |
 | Community catalog | PR [#21457](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/21457) — **OPEN, UNSTABLE only because of the repository-age gate** |
 | Release policy | documented: `docs/PUBLISHING.md` §7 + the local skill (stable → `latest`, `x.y.z-pre` → `next`) |
 | Release script | `scripts/release.mjs`, `npm run release -- <patch\|minor\|major\|x.y.z>` |
@@ -48,6 +48,15 @@ the npm version on its next build. Verify with
   - npm exposes a new version asynchronously (version/tarball `404` for ~5–10
     minutes after a successful publish). The script now polls and only warns;
     it no longer aborts a completed publish.
+- **0.3.1 (released 2026-12-07 late):** the canvas is drawn in **literal
+  colours**. Excalidraw's dark theme applies
+  `filter: invert(93%) hue-rotate(180deg)` to every canvas and stores colours
+  pre-inverted, so a stored white background rendered black and a black one
+  near-white: every background swatch produced the opposite of what it showed.
+  The editor now disables that inversion for its canvas (and for the element
+  colour swatches, so they keep matching), leaving the rest of the dark theme
+  intact. A diagram has one appearance — the one the SVG export and the
+  read-only view show.
 - **0.3.0 (released 2026-12-07 late):**
   - **The client half never loaded on DSH 0.2.2-rc.5** — no right-sidebar tab even
     with an active host fiber. Two independent causes, both fixed:
