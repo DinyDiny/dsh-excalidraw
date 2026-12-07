@@ -6,9 +6,16 @@
  *   node scripts/release.mjs minor            # 0.2.1 -> 0.3.0
  *   node scripts/release.mjs 1.0.0            # explicit version
  *   node scripts/release.mjs patch --dry-run  # print the plan, change nothing
+ *   node scripts/release.mjs 0.3.0-beta.1     # pre-release, published to "next"
+ *   node scripts/release.mjs 0.3.0-beta.2 --tag beta
  *
- * Steps: preflight -> build -> bump+commit -> npm publish -> verify registry
- *        -> tag+push -> GitHub release.
+ * Steps: preflight -> build -> tests -> bump+commit -> npm publish -> verify
+ *        registry -> tag+push -> GitHub release.
+ *
+ * A stable version always publishes to `latest`. A version with a pre-release
+ * suffix (`-beta.1`, `-rc.2`, ...) goes to `next` unless `--tag` says otherwise,
+ * so a test build never moves what `dsh plugin add` installs. Promote one
+ * deliberately with `npm dist-tag add dsh-excalidraw-plus@<version> latest`.
  *
  * The npm package name is dsh-excalidraw-plus; the bare dsh-excalidraw name
  * belongs to the upstream project and must never be published from here.
@@ -37,13 +44,32 @@ const TARBALL_POLL_MS = 15 * 1000
 
 const argv = process.argv.slice(2)
 const flags = new Set(argv.filter((a) => a.startsWith('--')))
-const positional = argv.filter((a) => !a.startsWith('--'))
+/** Flags that consume the argument after them (`--tag next`). */
+const VALUE_FLAGS = new Set(['--tag', '--otp', '--notes-file'])
 const valueOf = (name) => {
-  const hit = argv.find((a) => a.startsWith(name + '='))
-  return hit ? hit.slice(name.length + 1) : undefined
+  const eq = argv.find((a) => a.startsWith(name + '='))
+  if (eq) return eq.slice(name.length + 1)
+  const at = argv.indexOf(name)
+  const next = at === -1 ? undefined : argv[at + 1]
+  return next !== undefined && !next.startsWith('--') ? next : undefined
+}
+// Positional words are the bump, so a value consumed by `--tag next` must not
+// be mistaken for one.
+const positional = []
+for (let index = 0; index < argv.length; index += 1) {
+  const arg = argv[index]
+  if (arg.startsWith('--')) {
+    if (!arg.includes('=') && VALUE_FLAGS.has(arg) && argv[index + 1] !== undefined && !argv[index + 1].startsWith('--')) {
+      index += 1
+    }
+    continue
+  }
+  positional.push(arg)
 }
 const dryRun = flags.has('--dry-run')
-const runTests = flags.has('--tests')
+// Tests run by default: a release is the last moment a broken build can be
+// caught, and the suite is fast. `--no-tests` is the explicit escape hatch.
+const runTests = !flags.has('--no-tests')
 const skipPublish = flags.has('--skip-publish')
 const skipRelease = flags.has('--no-release')
 const otp = valueOf('--otp')
@@ -148,7 +174,23 @@ const current = pkg.version
 const version = nextVersion(current, bump)
 const tag = 'v' + version
 
-step(1, 'Preflight (current ' + current + ' -> next ' + version + ')')
+// npm dist-tag policy: a stable version is what users install, so it goes to
+// `latest`; a pre-release ("0.3.0-beta.1") is only ever reachable by asking
+// for it, so it goes to `next`. Explicit --tag overrides where that is safe.
+const prerelease = version.includes('-')
+const explicitTag = valueOf('--tag')
+const distTag = explicitTag ?? (prerelease ? 'next' : 'latest')
+if (!/^[a-z][a-z0-9-]*$/.test(distTag)) {
+  fail('invalid --tag "' + distTag + '"', 'Use a lowercase npm dist-tag such as next or beta.')
+}
+if (distTag !== 'latest' && !prerelease) {
+  fail('"' + distTag + '" cannot carry the stable version ' + version, 'Give the version a pre-release suffix (e.g. ' + version + '-beta.1), or drop --tag.')
+}
+if (distTag === 'latest' && prerelease) {
+  fail('a pre-release must not move "latest"', 'Publish it to a tag (npm dist-tag add ' + pkg.name + '@' + version + ' latest promotes it later).')
+}
+
+step(1, 'Preflight (current ' + current + ' -> next ' + version + ', npm tag: ' + distTag + ')')
 if (!existsSync(path.join(ROOT, '.git'))) fail('not a git repository')
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], { capture: true }).trim()
 if (branch !== BRANCH) fail('on branch "' + branch + '"', 'Switch to ' + BRANCH + ' before releasing.')
@@ -169,7 +211,17 @@ if (!ghOk && !skipRelease) console.warn('    gh: not authenticated (the GitHub r
 
 if (dryRun) {
   step('dry-run', 'Plan:')
-  console.log('    build, bump ' + current + ' -> ' + version + ', commit, publish, tag ' + tag + ', push, gh release')
+  console.log(
+    '    build, tests, bump ' +
+      current +
+      ' -> ' +
+      version +
+      ', commit, publish to "' +
+      distTag +
+      '", tag ' +
+      tag +
+      ', push, gh release',
+  )
   console.log('    Nothing was changed. Re-run without --dry-run to release.')
   process.exit(0)
 }
@@ -186,7 +238,7 @@ if (runTests) {
   step('2.5', 'Tests (npm test)')
   runNpm(['test'], { timeout: 10 * 60 * 1000 })
 } else {
-  console.log('    tests skipped (pass --tests to run npm test; it can hang on Windows)')
+  console.log('    tests skipped (--no-tests); make sure the build was verified another way')
 }
 
 /* 3. bump + commit */
@@ -200,8 +252,8 @@ console.log('    committed chore(release): ' + tag)
 if (skipPublish) {
   step(4, 'Publish skipped (--skip-publish)')
 } else {
-  step(4, 'Publish ' + pkg.name + '@' + version + ' to npm')
-  const publishArgs = ['publish', '--access', 'public', '--ignore-scripts']
+  step(4, 'Publish ' + pkg.name + '@' + version + ' to npm (tag: ' + distTag + ')')
+  const publishArgs = ['publish', '--access', 'public', '--ignore-scripts', '--tag', distTag]
   if (otp) publishArgs.push('--otp=' + otp)
   const res = NPM_CLI !== ''
     ? spawnSync(process.execPath, [NPM_CLI].concat(publishArgs), { cwd: ROOT, stdio: 'inherit', env: process.env, shell: false })
@@ -215,7 +267,7 @@ if (skipPublish) {
       '    Use a granular access token with "bypass 2FA" in ~/.npmrc (or NPM_TOKEN),',
       '    or run the publish in an interactive terminal.',
       '  - The version was not published. Fix auth, then run:',
-      '      npm publish --access public --ignore-scripts',
+      '      npm publish --access public --ignore-scripts --tag ' + distTag,
       '  - The local release commit is still there; reset it with:',
       '      git reset --hard HEAD~1',
     ].join('\n'))
@@ -259,6 +311,7 @@ if (skipRelease || !ghOk) {
 } else {
   step(7, 'Create GitHub release ' + tag)
   const releaseArgs = ['release', 'create', tag, '--title', tag, '--verify-tag']
+  if (distTag !== 'latest') releaseArgs.push('--prerelease')
   if (notesFile && existsSync(notesFile)) releaseArgs.push('--notes-file', notesFile)
   else releaseArgs.push('--generate-notes')
   const out = run(GH, releaseArgs, { capture: true }).trim()
@@ -271,11 +324,18 @@ console.log([
   '[release] Done: ' + pkg.name + '@' + version,
   '',
   '  npm       https://www.npmjs.com/package/' + pkg.name,
-  '  install   dsh plugin --profile desktop add ' + pkg.name,
+  '  npm tag   ' + distTag + (distTag === 'latest' ? ' (what dsh plugin add installs)' : ' (latest is untouched)'),
+  '  install   dsh plugin --profile desktop add ' + pkg.name + (distTag === 'latest' ? '' : '@' + distTag),
   '  git       ' + tag + ' pushed to origin/' + BRANCH,
   '',
-  '  Catalog: DinyDiny/dsh-excalidraw is already listed in awesome-dsh-plugin.',
-  '  Version bumps need no new PR: the market index rebuilds from npm and',
-  '  picks ' + version + ' up automatically.',
+  distTag === 'latest'
+    ? '  Catalog: DinyDiny/dsh-excalidraw is already listed in awesome-dsh-plugin.'
+    : '  Promote:  npm dist-tag add ' + pkg.name + '@' + version + ' latest',
+  distTag === 'latest'
+    ? '  Version bumps need no new PR: the market index rebuilds from npm and'
+    : '  Pre-release: the catalog keeps the newer of the two once it is promoted;',
+  distTag === 'latest'
+    ? '  picks ' + version + ' up automatically.'
+    : '  nothing else to do for it now.',
   '',
 ].join('\n'))
