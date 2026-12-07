@@ -324,7 +324,7 @@ test('canvas background presets cover light and dark, with white and black', () 
   assert.equal(backgroundFor('', true, undefined), '#121212');
 });
 
-test('the editor toolbar offers the background chooser', () => {
+test('the editor tab keeps no separate background control', () => {
   const { mod } = loadBundle();
   const plugin = mod.factory(() => makeReactStub());
   const ctx = makeCtx();
@@ -332,12 +332,10 @@ test('the editor toolbar offers the background chooser', () => {
   const body = ctx.rightBar.bodies.get('dsh-excalidraw/editor').component;
   const tree = body({ sessionId: 'session-1', t: (key) => key, useTabInfo: () => ({ tab: { title: 'Excalidraw' } }) });
   const bar = tree.children.find((child) => child !== null && child.props?.className === 'dsh-exc-bar');
-  const field = bar.children.flat().find((child) => child !== null && typeof child.props?.className === 'string' && child.props.className.includes('dsh-exc-bg'));
-  assert.ok(field !== undefined, 'the toolbar offers a canvas background chooser');
-  const select = field.children.find((child) => child !== null && child.props?.className === 'dsh-exc-select');
-  assert.equal(select.props.value, 'auto', 'the chooser starts by following the theme');
-  assert.equal(select.children.flat().length, plugin.__test.editor.BACKGROUND_PRESETS.length);
-  assert.deepEqual(select.children.flat().map((option) => option.props.value), plugin.__test.editor.BACKGROUND_PRESETS.map((preset) => preset.id));
+  // The presets live inside Excalidraw's own main menu (menu tunnel), not in
+  // our toolbar, so the header keeps only the actions it already had.
+  const backgroundField = bar.children.flat().find((child) => child !== null && typeof child.props?.className === 'string' && child.props.className.includes('dsh-exc-bg'));
+  assert.equal(backgroundField, undefined, 'the toolbar carries no background chooser');
 });
 
 test('apply registers exactly one tab, one viewer and one icon, then disposes them', () => {

@@ -906,17 +906,12 @@ export function createEditorPlugin(React, options = {}) {
       h('span', { className: 'dsh-exc-chevron', 'aria-hidden': 'true' }, chevronIcon()),
     )
 
-    const backgroundOptions = BACKGROUND_PRESETS.map((preset) => h('option', {
-      key: preset.id,
-      value: preset.id,
-      title: typeof preset.color === 'string' ? `${t(preset.key)} · ${preset.color}` : t(preset.key),
-    }, t(preset.key)))
+    const backgroundOptions = BACKGROUND_PRESETS.filter((preset) => typeof preset.color === 'string')
 
     // The colour is applied to the live canvas and remembered per device; the
     // scene keeps it too, because the editor autosaves `viewBackgroundColor`
     // with the document. `auto` gives the theme behaviour back.
-    const chooseBackground = (event) => {
-      const next = presetById(event.target.value).id
+    const chooseBackground = (next) => {
       setBackground(next)
       writeBackgroundChoice(next)
       const api = apiRef.current
@@ -972,7 +967,6 @@ export function createEditorPlugin(React, options = {}) {
               role: 'status',
               'aria-live': 'polite',
             }, statusText),
-        field('dsh-exc-bg', t('bg.label'), background, chooseBackground, backgroundOptions),
         field('dsh-exc-lang', t('lang.label'), language, (event) => {
           const next = event.target.value
           setLanguage(next)
@@ -1001,6 +995,45 @@ export function createEditorPlugin(React, options = {}) {
     } else if (body === null) {
       canvas = h('div', { className: 'dsh-exc-hint' }, t('loading'))
     } else {
+      // Excalidraw swaps its main menu for host children (the menu tunnel). We
+      // render the standard items and replace the fixed canvas-background
+      // swatches with our presets: the built-in five are light colours that the
+      // dark theme's `--theme-filter` inverts into five dark squares, and none
+      // of them is a dark background.
+      const menu = typeof library.MainMenu === 'function' ? h(library.MainMenu, null,
+        h(library.MainMenu.DefaultItems.Export),
+        h(library.MainMenu.DefaultItems.SaveAsImage),
+        h(library.MainMenu.DefaultItems.SearchMenu),
+        h(library.MainMenu.DefaultItems.Help),
+        h(library.MainMenu.DefaultItems.ClearCanvas),
+        h(library.MainMenu.Separator),
+        h(library.MainMenu.Group, { title: 'Excalidraw links' }, h(library.MainMenu.DefaultItems.Socials)),
+        h(library.MainMenu.Separator),
+        h('div', { className: 'dsh-exc-bgmenu' },
+          h('div', { className: 'dsh-exc-bgmenu-label' }, t('bg.label')),
+          h('div', { className: 'dsh-exc-swatches', role: 'group', 'aria-label': t('bg.label') },
+            h('button', {
+              type: 'button',
+              key: 'auto',
+              className: `dsh-exc-swatch dsh-exc-swatch-auto${background === 'auto' ? ' is-active' : ''}`,
+              title: t('bg.auto'),
+              'aria-label': t('bg.auto'),
+              'data-testid': 'dsh-exc-swatch-auto',
+              onClick: () => chooseBackground('auto'),
+            }),
+            backgroundOptions.map((preset) => h('button', {
+              type: 'button',
+              key: preset.id,
+              className: `dsh-exc-swatch${background === preset.id ? ' is-active' : ''}`,
+              title: `${t(preset.key)} · ${preset.color}`,
+              'aria-label': t(preset.key),
+              'data-testid': `dsh-exc-swatch-${preset.id}`,
+              style: { backgroundColor: preset.color },
+              onClick: () => chooseBackground(preset.id),
+            })),
+          ),
+        ),
+      ) : null
       canvas = h('div', { className: 'dsh-exc-canvas' },
         h(EditorBoundary, { label: t('editor.unavailable'), onError: (error) => report('render-error', String(error?.message ?? error)) },
           h(library.Excalidraw, {
@@ -1037,9 +1070,11 @@ export function createEditorPlugin(React, options = {}) {
                 export: { saveFileToDisk: true },
                 saveAsImage: true,
                 clearCanvas: true,
+                // The default picker is replaced by ours in the menu tunnel.
+                changeViewBackgroundColor: false,
               },
             },
-          }),
+          }, menu),
         ),
       )
     }
