@@ -1,6 +1,6 @@
 # Handoff — dsh-excalidraw
 
-Internal maintainer notes. As of **2026-12-07 10:20 (+08)**. Read this first in a
+Internal maintainer notes. As of **2026-12-07 11:10 (+08)**. Read this first in a
 new session; `AGENTS.md` still owns the code rules, `docs/PUBLISHING.md` the
 distribution contract.
 
@@ -8,11 +8,11 @@ distribution contract.
 
 | Item | State |
 | --- | --- |
-| Repo | [DinyDiny/dsh-excalidraw](https://github.com/DinyDiny/dsh-excalidraw), public, `main` clean at `24afca1` |
+| Repo | [DinyDiny/dsh-excalidraw](https://github.com/DinyDiny/dsh-excalidraw), public, `main` clean |
 | npm | `dsh-excalidraw-plus@0.2.2` is `latest`; tarball verified; bundle id `dsh-excalidraw` |
 | GitHub release | [v0.2.2](https://github.com/DinyDiny/dsh-excalidraw/releases/tag/v0.2.2) |
 | Community catalog | PR [#21457](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/21457) — **OPEN, UNSTABLE only because of the repository-age gate** |
-| Release skill | `.agents/skills/release-dsh-excalidraw/SKILL.md` (project root, auto-discovered) |
+| Release policy | documented: `docs/PUBLISHING.md` §7 + the local skill (stable → `latest`, `x.y.z-pre` → `next`) |
 | Release script | `scripts/release.mjs`, `npm run release -- <patch\|minor\|major\|x.y.z>` |
 | npm auth | publish token in `%USERPROFILE%\.npmrc`; **90 days from 2026-12-07**, rotate before ~2027-03-07 |
 
@@ -48,14 +48,32 @@ the npm version on its next build. Verify with
   - npm exposes a new version asynchronously (version/tarball `404` for ~5–10
     minutes after a successful publish). The script now polls and only warns;
     it no longer aborts a completed publish.
+- **Unreleased working-tree changes (2026-12-07, after 0.2.2):**
+  - Release **policy is now written down** (`docs/PUBLISHING.md` §7, local skill):
+    a version ships a finished, verified change set — not every push. There is no
+    CI and no publish hook; nothing reaches npm except a person running the script.
+  - The script now **runs `npm test` by default** (`--no-tests` to skip) and
+    supports a **pre-release channel**: `x.y.z-pre` versions publish to `next`,
+    stable ones to `latest`. It refuses the two dangerous combinations (a stable
+    version on a non-`latest` tag, a pre-release on `latest`).
+  - `.agents/` is **gitignored and untracked** (machine-local agent runbooks).
+    The tracked policy text lives in `docs/PUBLISHING.md`.
+  - Real Windows bug fixed: `storeLabel()` in `lib/routes.js` compared paths with
+    `'/'`, so `/excalidraw/api/health` reported the absolute scene path instead
+    of `.dsh/excalidraw` on Windows.
+  - Test suite is now **green and terminating on Windows**: `--test-force-exit` in
+    `npm test`, portable path assertions (`session`, `token`), and a bounded
+    `rename` retry in the store race test (Windows refuses a replace while a
+    reader holds the file — a real external writer retries too).
 
 ## Environment gotchas (Windows)
 
-- `npm test` finishes but the process does not exit (open handles). Use
-  `node --test --test-force-exit test/…` to get the summary.
-- Four tests fail on Windows because they assert POSIX paths
-  (`glue` health, `glue` bare-request, `session` sceneRootOf, `store`
-  fingerprint). They fail identically on a clean HEAD checkout; not regressions.
+- `npm test` uses `--test-force-exit`, so it terminates; the summary is printed
+  normally. Run the same flag for a single file (`node --test --test-force-exit
+  test/client.test.mjs`).
+- **The suite is green on Windows.** A failure is a real failure — there is no
+  platform exemption list any more (the old POSIX-path failures and the
+  `store` rename race were fixed 2026-12-07).
 - **Never create a git worktree with a junction to `node_modules`**: removing the
   worktree deleted the target directory once. If dependencies are lost:
   `npm install --legacy-peer-deps --no-save --no-audit --no-fund` (`npm ci` hits
@@ -72,12 +90,12 @@ the npm version on its next build. Verify with
    Submission gate check-run summary; do not resubmit.
 2. After merge — verify the index entry (see commands below), then nothing else
    is required for future versions.
-3. Optional — `npm deprecate dsh-excalidraw-plus@0.2.1 "superseded by 0.2.2: the
-   client bundle id was wrong"`.
-4. Security cleanup — the old token (`npm_NOe…`, used for 0.2.1/0.2.2) was pasted
-   into a chat and should be deleted at
-   <https://www.npmjs.com/settings/~/tokens>. The backup `.npmrc.bak-20261207`
-   still contains it; delete that file after revoking.
+3. ~~`npm deprecate dsh-excalidraw-plus@0.2.1`~~ — **skipped on purpose**: 0.2.1
+   was `latest` for only ~3 h and nothing was installed from it, so a deprecation
+   banner would reach nobody. Do not resurrect this unless a user reports 0.2.1.
+4. Security cleanup — **done 2026-12-07**: the old token (`npm_NOe…`) was revoked
+   on npmjs.com and `%USERPROFILE%\.npmrc.bak-20261207` was deleted. The current
+   token is a different value (`npm whoami` → `dinydiny`).
 5. Rotate the current publish token before it expires (~2027-03-07): create a new
    granular token with **publish + bypass 2FA**, replace the
    `//registry.npmjs.org/:_authToken=` line in `%USERPROFILE%\.npmrc`, run
@@ -94,19 +112,25 @@ gh pr checks 21457 -R awesome-dsh-plugin/awesome-dsh-plugin
 # verify the market index (after the PR merges)
 curl -s https://cdn.jsdelivr.net/npm/dsh-plugin-catalog/index.json | grep -c 'dsh-excalidraw-plus'
 
-# release a new version (clean tree on main first)
+# release a new version (clean tree on main first; policy in PUBLISHING.md §7)
 npm run release -- patch --dry-run
 npm run release -- patch
 
-# tests that terminate on Windows
+# pre-release: goes to the npm tag `next`, never moves `latest`
+npm run release -- 0.3.0-beta.1
+npm dist-tag add dsh-excalidraw-plus@0.3.0-beta.1 latest   # promote by hand
+
+# one test file, terminating on Windows
 node --test --test-force-exit test/client.test.mjs
 ```
 
 ## Files a new session should read
 
 - `AGENTS.md` — code rules (client bundle is generated, renderer stays pure).
-- `docs/PUBLISHING.md` — npm/catalog/index rules and the one-day gate.
-- `.agents/skills/release-dsh-excalidraw/SKILL.md` — the release runbook.
+- `docs/PUBLISHING.md` — npm/catalog/index rules, the one-day gate, §7 release policy.
+- `.agents/skills/release-dsh-excalidraw/SKILL.md` — the release runbook. **Local
+  only**: `.agents/` is gitignored and untracked, so a fresh clone will not have
+  it; `docs/PUBLISHING.md` carries the same policy for the repository.
 - This file — current state and open items.
 
 ## Security

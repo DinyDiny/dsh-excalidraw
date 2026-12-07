@@ -4,6 +4,11 @@ node_modules/
 # Local plugin state (per-workspace scenes written by the running plugin)
 .dsh/
 
+# Local agent workspaces (agent skills and scratch notes): machine-local only,
+# deliberately kept out of the repository and out of the npm package.
+.agents/
+.agent/
+
 # Packed plugins / npm artefacts
 *.tgz
 *.tar.gz

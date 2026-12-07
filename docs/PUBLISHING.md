@@ -122,3 +122,44 @@ Then in the Plugin Manager: the row shows **Excalidraw** (`Excalidraw 图` in
 Chinese) with this package's description and icon, `settings` opens the cordis
 config form, and the capability works: open the sidebar tab, draw, and ask the
 agent about the scene. `GET /excalidraw/api/health` is the quick check.
+
+## 7. Cutting a release (maintainers)
+
+One command, from a clean `main`:
+
+```sh
+node scripts/release.mjs patch --dry-run   # print the plan, change nothing
+node scripts/release.mjs patch             # build, test, bump, publish, tag, release
+```
+
+It builds, runs `npm test` (`--no-tests` to skip it), bumps `package.json` and
+the lockfile, commits `chore(release): vX.Y.Z`, publishes to the `latest` tag,
+waits for the registry tarball, tags `vX.Y.Z`, pushes `main` and the tag, and
+opens the GitHub release.
+
+**A release is a decision, not a side effect of pushing.** There is no CI and no
+publish hook in `package.json`: only a person running this script reaches the
+registry, so nothing can ship because a commit landed. Release a finished group
+of user-visible changes, after `npm test` is green and the bundle was installed
+in a real profile and exercised — not every commit, not a docs-only change, not
+half-done work.
+
+| Bump | Meaning |
+| --- | --- |
+| `patch` | a bug fix: no new surface, no stored-format change |
+| `minor` | backwards-compatible feature (route, tool, config key) |
+| `major` | contract break: scene format, tool names, route shapes |
+
+For a build that is not ready for everyone, publish a pre-release and leave
+`latest` — what a bare `dsh plugin add dsh-excalidraw-plus` resolves — untouched:
+
+```sh
+node scripts/release.mjs 0.4.0-beta.1                      # npm tag: next
+npm dist-tag add dsh-excalidraw-plus@0.4.0-beta.1 latest   # promote when stable
+```
+
+The script refuses a stable version on a non-`latest` tag and a pre-release on
+`latest`, so those two cannot be shipped by accident. To hand someone a build
+without publishing at all: `npm pack` and
+`dsh plugin add ./dsh-excalidraw-plus-<version>.tgz`.
+

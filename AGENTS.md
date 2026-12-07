@@ -10,14 +10,18 @@
   base64 chunks (`fonts/*.b64`), decoded by `lib/fonts.js` with a sha256 check.
 - The contract is `docs/CONTRACT.md`; fidelity measurements are in
   `docs/FIDELITY.md`; per-half implementation notes are the three `*-NOTES.md`.
-- Tests: `npm test` (`gen-fonts-data --check` + `node --test test/`); it does not
-  rebuild, so a stale `client.js` fails. Use `npm run build` after editing sources.
-  The suite is zero-dependency and must not touch the network, `~/.dsh`, or the
-  user's font directory.
-- **Releases**: `node scripts/release.mjs <patch|minor|major|x.y.z>` builds,
-  bumps, publishes `dsh-excalidraw-plus`, tags and opens the GitHub release; the
-  runbook is `.agents/skills/release-dsh-excalidraw/SKILL.md`. Never publish the
-  bare `dsh-excalidraw` name — it belongs to the upstream project.
+- Tests: `npm test` (`gen-fonts-data --check` + `node --test --test-force-exit test/`);
+  it does not rebuild, so a stale `client.js` fails. Use `npm run build` after
+  editing sources. The suite is zero-dependency and must not touch the network,
+  `~/.dsh`, or the user's font directory. It is green on Windows, so a failure is
+  a failure — no platform exemptions.
+- **Releases**: `node scripts/release.mjs <patch|minor|major|x.y.z>` builds, runs
+  the tests, bumps, publishes `dsh-excalidraw-plus`, tags and opens the GitHub
+  release. A stable version goes to `latest`; a `x.y.z-pre` version goes to
+  `next` and never moves `latest`. Nothing publishes on `push` — do not add a
+  publish hook or workflow. Policy and runbook: `docs/PUBLISHING.md` §7. A local
+  agent runbook lives in `.agents/` (gitignored, not part of the package). Never
+  publish the bare `dsh-excalidraw` name — it belongs to the upstream project.
 - Host routes all sit behind `ctx.connection.requestRejection`; the font routes
   accept only manifest names. Client code must reach services through
   `ctx.get(...)` (a bare `ctx.service` read throws in cordis).
