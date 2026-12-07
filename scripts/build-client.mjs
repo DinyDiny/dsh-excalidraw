@@ -28,25 +28,29 @@ const require = createRequire(import.meta.url)
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 
 /**
- * The module id this bundle registers under.
+ * The module ids this bundle registers under.
  *
- * It must be the Loader row's name from `cordis.patch.yml`, not the npm
- * package name: the package is published as `dsh-excalidraw-plus`, but a
- * profile keeps loading the row as `dsh-excalidraw`, and the browser module
- * table keys on the row name.
+ * DSH >= 0.2.2-rc.5 names a browser module by the **package manifest name**
+ * (`dsh-excalidraw-plus`), and its loader reports a bundle that registers any
+ * other id as "loaded without registering" and never materialises it. Older
+ * hosts keyed the module table on the Loader row name (`dsh-excalidraw`, from
+ * `cordis.patch.yml`). Both are registered against one memoized factory, so a
+ * host of either generation finds its id and only one instance ever exists.
  */
-function moduleIdOf(packageManifest) {
+function moduleIdsOf(packageManifest) {
+  const ids = [packageManifest.name]
   try {
     const patch = read('cordis.patch.yml')
     const match = /^[ \t]*name:[ \t]*['"]?([A-Za-z0-9@/._-]+)['"]?[ \t]*$/m.exec(patch)
-    if (match !== null) return match[1]
+    if (match !== null && !ids.includes(match[1])) ids.push(match[1])
   } catch {
-    // A package without a bundle patch falls back to its own name.
+    // A package without a bundle patch only has its manifest name.
   }
-  return packageManifest.name
+  return ids
 }
 
-const MODULE_ID = moduleIdOf(manifest)
+const MODULE_IDS = moduleIdsOf(manifest)
+const MODULE_ID = MODULE_IDS[MODULE_IDS.length - 1]
 
 /** Where the host serves the editor's own assets (fonts). */
 const ASSET_BASE = '/excalidraw/editor-assets'
@@ -155,9 +159,10 @@ const banner = [
 
 const body = [
   banner,
-  'window.__ModuleLoader__.load({',
-  `  id: ${JSON.stringify(MODULE_ID)},`,
-  '  factory(require) {',
+  '(function () {',
+  '  let instance;',
+  '  function factory(require) {',
+  '    if (instance !== undefined) return instance;',
   "    const React = require('react');",
   '',
   '    // ── @excalidraw/excalidraw (esbuild, React external) ───────────────',
@@ -186,7 +191,7 @@ const body = [
   '',
   '    const base = createPlugin(React);',
   '    const editor = createEditorPlugin(React, { css: __editorCss, load: __loadEditorModule });',
-  '    return {',
+  '    instance = {',
   "      inject: ['slots', 'locale', 'sidebarRightTabs'],",
   '      __test: Object.assign({}, base.__test, { editor: editor.__test }),',
   '      apply(ctx) {',
@@ -194,8 +199,11 @@ const body = [
   '        editor.apply(ctx);',
   '      },',
   '    };',
-  '  },',
-  '});',
+  '    return instance;',
+  '  }',
+  '  // One factory, one instance, both generations of module id (see MODULE_IDS).',
+  ...MODULE_IDS.map((id) => `  window.__ModuleLoader__.load({ id: ${JSON.stringify(id)}, factory });`),
+  '})();',
   '',
 ].join('\n')
 

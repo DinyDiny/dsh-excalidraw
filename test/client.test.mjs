@@ -97,15 +97,17 @@ function loadBundle({ dir = ROOT } = {}) {
   const file = path.join(dir, 'client.js');
   assert.ok(fs.existsSync(file), `client.js missing at ${file}; run scripts/build-client.mjs`);
   const source = fs.readFileSync(file, 'utf8');
-  // Execute the bundle the way the browser module table does: one load() call.
+  // Execute the bundle the way the browser module table does. It registers the
+  // same factory twice: under the package manifest name (DSH >= 0.2.2-rc.5) and
+  // under the Loader row name (older hosts).
   // eslint-disable-next-line no-new-func
   new Function('window', source)(globalThis.window);
-  assert.equal(loaded.length, 1, 'client.js must register exactly one module');
-  const mod = loaded[0];
+  assert.equal(loaded.length, 2, 'client.js must register the two module ids');
+  const mod = loaded.find((entry) => entry.id === 'dsh-excalidraw') ?? loaded[0];
   if (previous.window === undefined) delete globalThis.window; else globalThis.window = previous.window;
   if (previous.document === undefined) delete globalThis.document; else globalThis.document = previous.document;
   globalThis.fetch = previousFetch;
-  return { mod, doc };
+  return { mod, mods: loaded, doc };
 }
 
 function makeCtx() {
@@ -179,16 +181,20 @@ function makeCtx() {
 
 /* ---- build integrity ------------------------------------------------------------------------------------------------ */
 
-test('client.js is a single module-loader registration for this package', () => {
-  const { mod } = loadBundle();
-  // The module table keys on the Loader row name (cordis.patch.yml), which stays
-  // `dsh-excalidraw` even though npm publishes the package as
-  // `dsh-excalidraw-plus`.
+test('client.js registers the plugin under the package name and the Loader row name', () => {
+  const { mod, mods } = loadBundle();
+  // DSH >= 0.2.2-rc.5 names the browser module after the package manifest
+  // (`dsh-excalidraw-plus`) and never materialises a bundle that registers any
+  // other id; older hosts keyed the table on the Loader row (`dsh-excalidraw`).
+  // Both are registered, against one shared factory.
+  assert.deepEqual(mods.map((entry) => entry.id).sort(), ['dsh-excalidraw', 'dsh-excalidraw-plus']);
+  assert.equal(mods[0].factory, mods[1].factory, 'both ids must share one factory');
   assert.equal(mod.id, 'dsh-excalidraw');
   assert.equal(typeof mod.factory, 'function');
   const plugin = mod.factory(() => makeReactStub());
   assert.equal(typeof plugin.apply, 'function');
   assert.ok(Array.isArray(plugin.inject));
+  assert.equal(mod.factory(() => makeReactStub()), plugin, 'materialisation is memoized');
 });
 
 test('client.js contains no module syntax and stays small', () => {

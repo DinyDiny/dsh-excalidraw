@@ -1,11 +1,12 @@
 /**
  * GENERATED FILE — edit the sources under src/ and run `npm run build`.
- * sources-signature: c70da7d05ac42992
+ * sources-signature: c08bb9513a932757
  * Registers the dsh-excalidraw client half into DSH's browser module table.
  */
-window.__ModuleLoader__.load({
-  id: "dsh-excalidraw",
-  factory(require) {
+(function () {
+  let instance;
+  function factory(require) {
+    if (instance !== undefined) return instance;
     const React = require('react');
 
     // ── @excalidraw/excalidraw (esbuild, React external) ───────────────
@@ -4687,7 +4688,7 @@ function createPlugin(React) {
 
     const base = createPlugin(React);
     const editor = createEditorPlugin(React, { css: __editorCss, load: __loadEditorModule });
-    return {
+    instance = {
       inject: ['slots', 'locale', 'sidebarRightTabs'],
       __test: Object.assign({}, base.__test, { editor: editor.__test }),
       apply(ctx) {
@@ -4695,5 +4696,9 @@ function createPlugin(React) {
         editor.apply(ctx);
       },
     };
-  },
-});
+    return instance;
+  }
+  // One factory, one instance, both generations of module id (see MODULE_IDS).
+  window.__ModuleLoader__.load({ id: "dsh-excalidraw-plus", factory });
+  window.__ModuleLoader__.load({ id: "dsh-excalidraw", factory });
+})();
