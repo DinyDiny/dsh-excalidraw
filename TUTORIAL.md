@@ -37,15 +37,14 @@
    The agent calls `excalidraw_refresh`; the scene lands in
    `<workspace>/.dsh/excalidraw/<slug>.excalidraw` and the **Excalidraw** view opens.
 
-5. **Look at it.** Two ways, depending on what your profile has:
+5. **Look at it.** Two surfaces show the same live scene:
 
-   - a profile with **dsh-better-sidebar**: the **Excalidraw 图 / Excalidraw** tab in the
-     right sidebar;
-   - a **stock DSH**: an **Excalidraw** view beside Chat and Trajectory (registered
-     through DSH's own `conversation.view` slot).
+   - the **Excalidraw** tab in DSH's right sidebar — the real editor;
+   - the **Excalidraw** view beside Chat and Trajectory — the read-only SVG view,
+     registered through DSH's own `conversation.view` slot.
 
-   Both surfaces show the same live scene; the tab/panel follows a new scene
-   automatically unless you pin one in its picker.
+   The tab/panel follows a new scene automatically unless you pin one in its
+   picker.
 
 5. **Export.** The toolbar's **SVG**/**PNG** buttons write a self-contained file
    (the fonts the scene draws with are embedded, plus a licence notice). From an

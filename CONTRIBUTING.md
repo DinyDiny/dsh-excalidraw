@@ -28,7 +28,7 @@ Node.js `>= 22.19` is required. The suite is zero-dependency; the build needs `e
 | Path | Notes |
 | --- | --- |
 | `index.js`, `lib/` | Host half: cordis plugin, routes, tools, store, MCP, fonts |
-| `src/client.mjs` | `conversation.view` and better-sidebar integration |
+| `src/client.mjs` | `conversation.view` and the right-sidebar integration |
 | `src/editor/` | The right-sidebar editor tab (the only place that imports Excalidraw) |
 | `src/renderer.mjs` | Deterministic scene → SVG |
 | `src/fonts-data.mjs` | Generated from `fonts/MANIFEST.json`; `node scripts/gen-fonts-data.mjs --check` |
@@ -39,7 +39,7 @@ Node.js `>= 22.19` is required. The suite is zero-dependency; the build needs `e
 
 1. Keep the change focused; describe the user-visible effect in the PR.
 2. If you touched `src/`, run `npm run build` and commit the regenerated `client.js`.
-3. Run `npm test`. On Windows a handful of tests assert POSIX paths or rename over an open file and fail for environmental reasons — note that in the PR if it is all you see.
+3. Run `npm test`. The suite is green on Windows too, so a failure is a real failure.
 4. If you changed rendering, include a before/after measurement or a scene file; `npm run render -- <scene.json> <out.svg>` is the quickest way to share one.
 5. Bilingual copy (UI strings, docs) should land in both languages: `locale/en.json` + `locale/zh.json`, and this README pair.
 
@@ -94,7 +94,7 @@ npm test           # 字体检查 + node --test
 | 路径 | 说明 |
 | --- | --- |
 | `index.js`、`lib/` | 宿主一半：cordis 插件、路由、工具、存储、MCP、字体 |
-| `src/client.mjs` | `conversation.view` 与 better-sidebar 的集成 |
+| `src/client.mjs` | `conversation.view` 与右侧边栏的集成 |
 | `src/editor/` | 右侧边栏编辑器标签页（唯一引入 Excalidraw 的地方） |
 | `src/renderer.mjs` | 确定性的“场景 → SVG” |
 | `src/fonts-data.mjs` | 由 `fonts/MANIFEST.json` 生成；`node scripts/gen-fonts-data.mjs --check` |
@@ -105,7 +105,7 @@ npm test           # 字体检查 + node --test
 
 1. 改动尽量聚焦，在 PR 里写清楚用户能看到的变化。
 2. 动了 `src/` 就跑 `npm run build`，并把重新生成的 `client.js` 一起提交。
-3. 跑 `npm test`。Windows 上有少数用例断言 POSIX 路径或对打开中的文件做 rename，会因环境原因失败——如果只看到这些，在 PR 里说明即可。
+3. 跑 `npm test`。Windows 上现在同样全绿，所以失败就是真失败。
 4. 改了渲染就附上前后对比或一个场景文件；`npm run render -- <scene.json> <out.svg>` 是最快的分享方式。
 5. 双语文案（界面字符串、文档）两边都要落地：`locale/en.json` + `locale/zh.json`，以及这一对 README。
 
