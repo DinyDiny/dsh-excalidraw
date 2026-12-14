@@ -1,6 +1,6 @@
 # Handoff — dsh-excalidraw
 
-Internal maintainer notes. As of **2026-12-07 23:05 (+08)**. Read this first in a
+Internal maintainer notes. As of **2026-12-14 20:20 (+08)**. Read this first in a
 new session; `AGENTS.md` still owns the code rules, `docs/PUBLISHING.md` the
 distribution contract.
 
@@ -9,8 +9,8 @@ distribution contract.
 | Item | State |
 | --- | --- |
 | Repo | [DinyDiny/dsh-excalidraw](https://github.com/DinyDiny/dsh-excalidraw), public, `main` clean |
-| npm | `dsh-excalidraw-plus@0.3.1` is `latest`; bundle id `dsh-excalidraw-plus` |
-| GitHub release | [v0.3.1](https://github.com/DinyDiny/dsh-excalidraw/releases/tag/v0.3.1) |
+| npm | `dsh-excalidraw-plus@0.4.0` is `latest`; bundle id `dsh-excalidraw-plus` |
+| GitHub release | [v0.4.0](https://github.com/DinyDiny/dsh-excalidraw/releases/tag/v0.4.0) |
 | Community catalog | PR [#21457](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/21457) — **OPEN, UNSTABLE only because of the repository-age gate** |
 | Release policy | documented: `docs/PUBLISHING.md` §7 + the local skill (stable → `latest`, `x.y.z-pre` → `next`) |
 | Release script | `scripts/release.mjs`, `npm run release -- <patch\|minor\|major\|x.y.z>` |
@@ -48,8 +48,8 @@ the npm version on its next build. Verify with
   - npm exposes a new version asynchronously (version/tarball `404` for ~5–10
     minutes after a successful publish). The script now polls and only warns;
     it no longer aborts a completed publish.
-- **Unreleased after 0.3.1:** the system-prompt section is no longer forced. The
-  editor toolbar carries a **DSH readable** switch (`GET/POST
+- **0.4.0 (released 2026-12-14):** the system-prompt section is no longer forced.
+  The editor toolbar carries a **DSH readable** switch (`GET/POST
   /excalidraw/api/prompt`) that registers and unregisters the
   `dsh-excalidraw:canvas` section live; **it is off by default**
   (`promptSection: false`), so an install injects nothing until the user opts in.
@@ -124,6 +124,17 @@ the npm version on its next build. Verify with
     reader holds the file — a real external writer retries too).
 
 ## Environment gotchas (Windows)
+
+- **A profile can silently run the published package instead of this checkout.**
+  A `dsh plugin add dsh-excalidraw-plus` (or any profile install) writes
+  `"dsh-excalidraw-plus": "0.3.1"` and a real copy under
+  `<profile>/node_modules/`; the old `dsh-excalidraw` `link:` becomes dead weight
+  and every local edit stops reaching the running app (the editor keeps rendering
+  an old bundle, and host-side changes never apply). Check with
+  `require.resolve('dsh-excalidraw-plus/package.json', { paths: [<profile>] })` —
+  it must point at this directory. To restore the dev link: set the dependency to
+  `link:C:/YJJ/2-Projects/dsh-excalidraw` and replace the copy with a symlink
+  (`package.json.bak-excalidraw-link` in the profile is the previous file).
 
 - `npm test` uses `--test-force-exit`, so it terminates; the summary is printed
   normally. Run the same flag for a single file (`node --test --test-force-exit
