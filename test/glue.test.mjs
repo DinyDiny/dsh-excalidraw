@@ -102,7 +102,10 @@ async function mount(t, options = {}) {
           systemPrompt: {
             section(spec) {
               state.promptSections.push(spec)
-              return () => {}
+              // Faithful to the real service: the disposer unregisters the section.
+              return () => {
+                state.promptSections = state.promptSections.filter((candidate) => candidate !== spec)
+              }
             },
           },
         }
@@ -191,13 +194,14 @@ test('the plugin exports its cordis identity, Config schema and apply', () => {
     'mcpToken',
     'mcpUrl',
     'pollIntervalMs',
+    'promptSection',
     'scenesDir',
   ])
 })
 
-test('apply registers eleven exact routes, the two asset prefixes and five tools', async (t) => {
+test('apply registers twelve exact routes, the two asset prefixes and five tools', async (t) => {
   const { state } = await mount(t)
-  assert.equal(state.routes.length, 13)
+  assert.equal(state.routes.length, 14)
   const prefixes = state.routes.filter((route) => route.kind === 'prefix').map((route) => route.path).sort()
   assert.deepEqual(prefixes, ['/excalidraw/editor-assets', '/excalidraw/fonts'])
   for (const path of prefixes) {
@@ -208,7 +212,7 @@ test('apply registers eleven exact routes, the two asset prefixes and five tools
     state.routes.filter((route) => route.kind === 'exact').map((route) => route.path).sort(),
     Object.values(ROUTE_PATHS).sort(),
   )
-  assert.equal(new Set(state.routes.map((route) => route.path)).size, 13)
+  assert.equal(new Set(state.routes.map((route) => route.path)).size, 14)
   for (const route of state.routes.filter((entry) => entry.kind === 'exact')) {
     assert.equal(route.kind, 'exact')
     assert.equal(typeof route.handler, 'function')
@@ -222,7 +226,7 @@ test('apply registers eleven exact routes, the two asset prefixes and five tools
     assert.equal(typeof definition.output.render, 'function')
     assert.equal(typeof definition.output.schema, 'object')
   }
-  // The refresh tool's parameters are exactly the CONTRACT §4 input.
+  // The refresh tool's parameters are exactly the CONTRACT 搂4 input.
   assert.deepEqual(Object.keys(toolOf(state, 'excalidraw_refresh').parameters).sort(), ['name', 'sceneId', 'slug'])
   assert.deepEqual(Object.keys(toolOf(state, 'excalidraw_open').parameters), ['slug'])
   assert.deepEqual(Object.keys(toolOf(state, 'excalidraw_import').parameters).sort(), ['name', 'path', 'scene', 'slug'])
@@ -232,7 +236,7 @@ test('apply registers eleven exact routes, the two asset prefixes and five tools
 test('every object node in a tool schema states additionalProperties as a boolean (DSH 0.2.2-rc.5)', async (t) => {
   // DSH validates tool schemas at registration and rejects any object node whose
   // `additionalProperties` is missing or schema-valued; the throw fails the whole
-  // plugin fiber (the Plugin Manager row shows 异常 / error). A schema-valued map
+  // plugin fiber (the Plugin Manager row shows 寮傚父 / error). A schema-valued map
   // (`kinds: { type: 'object', additionalProperties: { type: 'number' } }`) was
   // exactly that bug, so keep every object node explicitly true or false.
   const { state } = await mount(t)
@@ -254,7 +258,7 @@ test('every object node in a tool schema states additionalProperties as a boolea
 
 test('disposing every effect empties the registries', async (t) => {
   const { state } = await mount(t)
-  assert.equal(state.routes.length, 13)
+  assert.equal(state.routes.length, 14)
   assert.equal(state.tools.length, 5)
   for (const disposer of state.disposers.reverse()) disposer()
   assert.deepEqual(state.routes, [])
@@ -282,6 +286,37 @@ test('health reports a configured token without ever echoing it', async (t) => {
   assert.equal(body.mcp.configured, true)
   assert.equal(response.body.includes('sk-from-config'), false)
   assert.deepEqual(Object.keys(body.mcp).sort(), ['configured', 'url'])
+})
+
+test('the prompt section is switchable over /prompt', async (t) => {
+  const { state } = await mount(t)
+  // The "DSH readable" hint is injected by default.
+  assert.equal(state.promptSections.length, 1)
+  assert.equal(state.promptSections[0].name, 'dsh-excalidraw:canvas')
+  const initial = await call(state, ROUTE_PATHS.prompt)
+  assert.equal(initial.statusCode, 200)
+  assert.deepEqual(json(initial), { enabled: true })
+
+  const off = await call(state, ROUTE_PATHS.prompt, { method: 'POST', body: { enabled: false } })
+  assert.equal(off.statusCode, 200)
+  assert.deepEqual(json(off), { enabled: false })
+  assert.equal(state.promptSections.length, 0, 'switching off unregisters the section')
+
+  const on = await call(state, ROUTE_PATHS.prompt, { method: 'POST', body: { enabled: true } })
+  assert.deepEqual(json(on), { enabled: true })
+  assert.equal(state.promptSections.length, 1, 'switching on registers it again')
+
+  const bad = await call(state, ROUTE_PATHS.prompt, { method: 'POST', body: { enabled: 'yes' } })
+  assert.equal(bad.statusCode, 400)
+  assert.equal(json(bad).error, 'bad-request')
+  const wrong = await call(state, ROUTE_PATHS.prompt, { method: 'DELETE' })
+  assert.equal(wrong.statusCode, 405)
+})
+
+test('promptSection: false mounts without the hint', async (t) => {
+  const { state } = await mount(t, { config: { promptSection: false } })
+  assert.equal(state.promptSections.length, 0)
+  assert.deepEqual(json(await call(state, ROUTE_PATHS.prompt)), { enabled: false })
 })
 
 test('the browser gate refuses untrusted requests', async (t) => {
@@ -1097,7 +1132,7 @@ test('a second mount of the same plugin warns instead of failing the web boot (r
   // the first registration (the guard returns a no-op disposer).
   plugin.apply(ctx, {})
   const warnings = state.logs.filter(([level, args]) => level === 'warn' && String(args[0]).includes('already mounted'))
-  assert.equal(warnings.length, 13, 'one warning per duplicate route')
+  assert.equal(warnings.length, 14, 'one warning per duplicate route')
 })
 
 

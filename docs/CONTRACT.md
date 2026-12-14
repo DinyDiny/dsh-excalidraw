@@ -14,6 +14,7 @@ implements §5–§6. Change this file only with both halves in agreement.
 | `autoOpen` | boolean | `true` | host asks the sidebar to open/focus the tab after a refresh |
 | `extraFontsDir` | string | `''` | directory of user-supplied fonts (`fonts.json` + the files); served under `/excalidraw/fonts-extra/` and registered by the client. This is the legal way to bring Excalifont or any other face |
 | `maxSceneBytes` | number | `4194304` | refuse to serve/write scenes larger than this |
+| `promptSection` | boolean | `true` | inject the `dsh-excalidraw:canvas` system-prompt section; the editor's "DSH readable" switch flips it live and writes this key back through the profile |
 
 Config must be a `Config` schema on the plugin (`export const Config`) so a bad
 row fails loudly at activation instead of at first refresh.
@@ -88,6 +89,8 @@ if it cannot. Never default to `process.cwd()`.
 | `POST /excalidraw/api/active` | `{ session?, slug, name? }` | the editor's report of the scene it is showing: `{ ok: true, active: { slug, name, at } }`. Held in host memory per session (`GET /excalidraw/api/active?session=…` reads it back); a restart loses it and the next mounted tab re-reports |
 | `POST /excalidraw/api/diagnostic` | `{ session?, stage, detail }` | one appended line in `<scenesDir>/client-diagnostic.log` (OS temp when no session resolves); `{ ok: true, file }`. The browser half's only channel to the host log |
 | `POST /excalidraw/api/refresh` | `{ session?, sceneId?, slug?, name? }` | same as the tool result (§4); failures are `{ ok: false, error, message }` with the status from the table below |
+| `GET /excalidraw/api/prompt` | — | `{ enabled }`: whether the `dsh-excalidraw:canvas` system-prompt section is injected |
+| `POST /excalidraw/api/prompt` | `{ enabled: boolean }` | switch that section live and persist it in the row's config (best effort; a failed write is logged, the runtime value still applies); answers `{ enabled }` |
 
 Error bodies: `{ "error": "<code>", "message": "<human text>" }` with codes
 `no-session`, `no-scene`, `bad-request`, `mcp-unconfigured`, `mcp-error`,

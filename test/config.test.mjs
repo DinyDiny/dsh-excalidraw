@@ -66,8 +66,18 @@ test('resolveConfig fills every documented default', () => {
   }
 })
 
-test('resolveConfig clamps pollIntervalMs to 500–10000 and truncates', () => {
-  assert.equal(resolveConfig({ pollIntervalMs: 100 }).pollIntervalMs, POLL_INTERVAL_MIN)
+test('resolveConfig keeps promptSection a boolean, on by default', () => {
+  assert.equal(CONFIG_DEFAULTS.promptSection, true)
+  assert.equal(resolveConfig({}).promptSection, true)
+  assert.equal(resolveConfig({ promptSection: false }).promptSection, false)
+  assert.equal(resolveConfig({ promptSection: true }).promptSection, true)
+  // Anything that is not a boolean keeps the documented default.
+  for (const value of ['no', 0, 1, null, {}]) {
+    assert.equal(resolveConfig({ promptSection: value }).promptSection, true)
+  }
+})
+
+test('resolveConfig clamps pollIntervalMs to 500–10000 and truncates', () => {  assert.equal(resolveConfig({ pollIntervalMs: 100 }).pollIntervalMs, POLL_INTERVAL_MIN)
   assert.equal(resolveConfig({ pollIntervalMs: 999999 }).pollIntervalMs, POLL_INTERVAL_MAX)
   assert.equal(resolveConfig({ pollIntervalMs: 1000.9 }).pollIntervalMs, 1000)
   assert.equal(resolveConfig({ pollIntervalMs: 2000 }).pollIntervalMs, 2000)

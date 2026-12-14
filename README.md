@@ -50,6 +50,7 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # a local cl
 - **A read-only view that costs nothing.** The **Excalidraw** view next to Chat/Trajectory renders the same scenes as SVG with no editor bundle, so a stock DSH always has something to look at.
 - **Five agent tools**: import, refresh from Excalidraw+, open, export, and read the scene the tab is showing.
 - **Self-hosted fonts, bilingual UI** (follows DSH's language or pin 简体中文 / English), and **canvas background presets** — follow theme, four light and four dark, white and black included.
+- **The prompt hint is opt-in.** The **DSH readable** switch in the toolbar decides whether the plugin tells the agent about the canvas at all; off means it injects nothing into the system prompt.
 
 ## Everyday use
 
@@ -94,6 +95,7 @@ Settings → Plugins → **Excalidraw Scenes**, or the `excalidraw` row in your 
 | `pollIntervalMs` | `1500` | Revision poll interval (500–10000) |
 | `autoOpen` | `true` | Let refresh/import open the scene |
 | `maxSceneBytes` | `4194304` | Refuse larger scene documents |
+| `promptSection` | `true` | Inject the canvas hint into the agent's system prompt (the toolbar's **DSH readable** switch) |
 | `extraFontsDir` | `''` | User fonts for the SVG view and export |
 
 ## Requirements

@@ -48,6 +48,13 @@ the npm version on its next build. Verify with
   - npm exposes a new version asynchronously (version/tarball `404` for ~5–10
     minutes after a successful publish). The script now polls and only warns;
     it no longer aborts a completed publish.
+- **Unreleased after 0.3.1:** the system-prompt section is no longer forced. The
+  editor toolbar carries a **DSH readable** switch (`GET/POST
+  /excalidraw/api/prompt`) that registers and unregisters the
+  `dsh-excalidraw:canvas` section live; the choice persists in the row's config
+  (`promptSection`, default `true`) through `configEditor.edit`, which restarts
+  the row and re-reads the value. A host without `configEditor` keeps the runtime
+  value only. `CONTRACT.md` §1/§3 and both READMEs document it.
 - **0.3.1 (released 2026-12-07 late):** the canvas is drawn in **literal
   colours**. Excalidraw's dark theme applies
   `filter: invert(93%) hue-rotate(180deg)` to every canvas and stores colours

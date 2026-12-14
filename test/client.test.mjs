@@ -324,6 +324,25 @@ test('canvas background presets cover light and dark, with white and black', () 
   assert.equal(backgroundFor('', true, undefined), '#121212');
 });
 
+test('the editor toolbar carries the "DSH readable" switch', () => {
+  const { mod } = loadBundle();
+  const plugin = mod.factory(() => makeReactStub());
+  const ctx = makeCtx();
+  plugin.apply(ctx);
+  const body = ctx.rightBar.bodies.get('dsh-excalidraw/editor').component;
+  const tree = body({ sessionId: 'session-1', t: (key) => key, useTabInfo: () => ({ tab: { title: 'Excalidraw' } }) });
+  const bar = tree.children.find((child) => child !== null && child.props?.className === 'dsh-exc-bar');
+  const toggle = bar.children.flat().find((child) => child !== null && child.props?.className === 'dsh-exc-switch');
+  assert.ok(toggle !== undefined, 'the toolbar carries the prompt switch');
+  const input = toggle.children.find((child) => child !== null && child.type === 'input');
+  assert.equal(input.props.type, 'checkbox');
+  assert.equal(input.props.role, 'switch');
+  assert.equal(input.props.checked, true, 'the hint is on until the host says otherwise');
+  assert.equal(typeof input.props.onChange, 'function');
+  const text = toggle.children.find((child) => child !== null && child.props?.className === 'dsh-exc-switch-text');
+  assert.deepEqual([].concat(text.children), ['readable.label']);
+});
+
 test('the editor tab keeps no separate background control', () => {
   const { mod } = loadBundle();
   const plugin = mod.factory(() => makeReactStub());

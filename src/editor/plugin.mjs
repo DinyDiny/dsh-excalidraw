@@ -196,6 +196,8 @@ const DICT = {
     'bg.ink': 'Ink',
     'bg.slate': 'Slate',
     'bg.navy': 'Navy',
+    'readable.label': 'DSH readable',
+    'readable.hint': 'Tell the agent about this canvas in its system prompt. Off: the plugin injects no prompt section at all.',
   },
   zh: {
     'tab.title': 'Excalidraw',
@@ -232,6 +234,8 @@ const DICT = {
     'bg.ink': '墨黑',
     'bg.slate': '石板',
     'bg.navy': '深海',
+    'readable.label': 'DSH可读',
+    'readable.hint': '让智能体的系统提示词知道这块画布的存在。关闭后插件不再注入任何提示词段落。',
   },
 }
 
@@ -512,6 +516,22 @@ export function createEditorPlugin(React, options = {}) {
     const localeSnapshot = typeof props.useLocale === 'function' ? props.useLocale((value) => value) : undefined
     const [language, setLanguage] = useState(readLanguageChoice)
     const [background, setBackground] = useState(readBackgroundChoice)
+    // Whether the plugin injects its system-prompt section. The host owns the
+    // value (and persists it); this is a mirror refreshed on mount.
+    const [readable, setReadable] = useState(true)
+    useEffect(() => {
+      let live = true
+      getJson('/prompt')
+        .then((value) => {
+          if (live === true && typeof value?.enabled === 'boolean') setReadable(value.enabled)
+        })
+        .catch(() => {
+          /* an older host has no switch: keep the default */
+        })
+      return () => {
+        live = false
+      }
+    }, [])
     const dshLocale = pickLocaleId(localeSnapshot)
       ?? (typeof document !== 'undefined' ? document.documentElement?.lang : undefined)
     const editorLanguage = resolveLanguage(language, dshLocale)
@@ -926,6 +946,14 @@ export function createEditorPlugin(React, options = {}) {
       }
     }
 
+    // Flip the host's prompt section. The host applies it immediately and
+    // persists it in the background; a failed write reverts the switch.
+    const toggleReadable = () => {
+      const next = readable !== true
+      setReadable(next)
+      postJson('/prompt', { enabled: next }).catch(() => setReadable(!next))
+    }
+
     const bar = confirmingDelete
       ? h('div', { className: 'dsh-exc-bar dsh-exc-confirm', role: 'alertdialog', 'aria-label': t('delete.ask') },
           h('span', { className: 'dsh-exc-confirm-text' }, `${t('delete.ask')} “${slug}”`),
@@ -969,6 +997,22 @@ export function createEditorPlugin(React, options = {}) {
               role: 'status',
               'aria-live': 'polite',
             }, statusText),
+        // "DSH readable": whether the agent's system prompt is told about this
+        // canvas. Sits in the top-right cluster, next to the language chooser.
+        h('label', { className: 'dsh-exc-switch', title: t('readable.hint') },
+          h('input', {
+            type: 'checkbox',
+            className: 'dsh-exc-switch-input',
+            checked: readable,
+            onChange: toggleReadable,
+            role: 'switch',
+            'aria-label': t('readable.label'),
+            'aria-checked': readable === true ? 'true' : 'false',
+            'data-testid': 'dsh-exc-readable',
+          }),
+          h('span', { className: 'dsh-exc-switch-track', 'aria-hidden': 'true' }),
+          h('span', { className: 'dsh-exc-switch-text' }, t('readable.label')),
+        ),
         field('dsh-exc-lang', t('lang.label'), language, (event) => {
           const next = event.target.value
           setLanguage(next)
