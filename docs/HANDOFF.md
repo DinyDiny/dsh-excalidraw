@@ -1,6 +1,6 @@
 # Handoff — dsh-excalidraw
 
-Internal maintainer notes. As of **2026-12-14 20:20 (+08)**. Read this first in a
+Internal maintainer notes. As of **2026-12-14 21:50 (+08)**. Read this first in a
 new session; `AGENTS.md` still owns the code rules, `docs/PUBLISHING.md` the
 distribution contract.
 
@@ -9,25 +9,23 @@ distribution contract.
 | Item | State |
 | --- | --- |
 | Repo | [DinyDiny/dsh-excalidraw](https://github.com/DinyDiny/dsh-excalidraw), public, `main` clean |
-| npm | `dsh-excalidraw-plus@0.4.0` is `latest`; bundle id `dsh-excalidraw-plus` |
-| GitHub release | [v0.4.0](https://github.com/DinyDiny/dsh-excalidraw/releases/tag/v0.4.0) |
-| Community catalog | PR [#21457](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/21457) — **OPEN, UNSTABLE only because of the repository-age gate** |
+| npm | `dsh-excalidraw-plus@0.4.1` is `latest`; bundle id `dsh-excalidraw-plus` |
+| GitHub release | [v0.4.1](https://github.com/DinyDiny/dsh-excalidraw/releases/tag/v0.4.1) |
+| Community catalog | PR [#21457](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/21457) — **MERGED 2026-12-07T19:42Z**; the site shows it |
+| Market index (`dsh-plugin-catalog`) | **lags npm by design**: the npm catalog is republished only by the nightly `build-site.yml` (cron `23 2 * * *` UTC = **10:23 +08**), and only the nightly re-probes npm metadata. Push builds deploy the site from cached probe data. The 2026-12-14 index still read `0.3.1` until the next nightly rebuild. Nothing to do on our side — verify after ~10:30 +08. |
 | Release policy | documented: `docs/PUBLISHING.md` §7 + the local skill (stable → `latest`, `x.y.z-pre` → `next`) |
 | Release script | `scripts/release.mjs`, `npm run release -- <patch\|minor\|major\|x.y.z>` |
 | npm auth | publish token in `%USERPROFILE%\.npmrc`; **90 days from 2026-12-07**, rotate before ~2027-03-07 |
 
-### The catalog gate
+### The catalog gate (done)
 
-The Submission gate reports `repository is N days old (needs 1)`. The repository
-was created `2026-12-06T14:00:40Z` (`22:00:40 +08`), so the gate clears at
-`2026-12-07T14:00:40Z` (`22:00 +08`) and **re-runs by itself**. Do not reopen the
-PR, push to it, or resubmit. `check` already passed (31m29s).
-
-After it merges: the site and README regenerate, then the market index picks up
-the npm version on its next build. Verify with
+The Submission gate cleared, PR #21457 **merged 2026-12-07T19:42:23Z**. The site
+and README regenerate on their own. The market index verifies with
 `https://cdn.jsdelivr.net/npm/dsh-plugin-catalog/index.json` (search
 `dsh-excalidraw-plus`) and the page
 `https://awesome-dsh-plugin.com/p/DinyDiny/dsh-excalidraw/`.
+**It only advances at the nightly catalog build** (`23 2 * * *` UTC), so a new
+npm version is not visible in Discover until the morning after it is published.
 
 ## What changed recently (and why)
 
@@ -48,6 +46,13 @@ the npm version on its next build. Verify with
   - npm exposes a new version asynchronously (version/tarball `404` for ~5–10
     minutes after a successful publish). The script now polls and only warns;
     it no longer aborts a completed publish.
+- **0.4.1 (released 2026-12-14):** docs repair. A Windows PowerShell 5.1
+  `Get-Content`/`Set-Content -Encoding utf8` round-trip decoded the UTF-8 files
+  as ANSI, so `README.md`, `docs/CONTRACT.md` and one `lib/config.js` comment
+  shipped as mojibake in 0.4.0 (GitHub showed `绠€浣撲腑鏂` for 简体中文). Restored
+  from the last clean commit, re-applied with a UTF-8-safe editor; the published
+  0.4.1 tarball was downloaded and scanned: 0 mojibake. **Never edit non-ASCII
+  files with PowerShell 5.1 `Get-Content`/`Set-Content`.**
 - **0.4.0 (released 2026-12-14):** the system-prompt section is no longer forced.
   The editor toolbar carries a **DSH readable** switch (`GET/POST
   /excalidraw/api/prompt`) that registers and unregisters the
@@ -125,6 +130,14 @@ the npm version on its next build. Verify with
 
 ## Environment gotchas (Windows)
 
+- **Never edit non-ASCII files with PowerShell 5.1 `Get-Content`/`Set-Content`**:
+  it reads UTF-8 as the ANSI code page and writes mojibake back (this shipped in
+  0.4.0 and needed 0.4.1). Use the file-edit tool, which is UTF-8 safe.
+- **`npm publish` can report failure after succeeding.** During the 0.4.1 release
+  the script stopped with `npm publish failed` but 0.4.1 was published and
+  `latest`. Before retrying, check `npm view <pkg> versions` / `dist-tags`; if it
+  is there, finish the remaining steps by hand (push main, tag, `gh release
+  create`) instead of re-publishing.
 - **A profile can silently run the published package instead of this checkout.**
   A `dsh plugin add dsh-excalidraw-plus` (or any profile install) writes
   `"dsh-excalidraw-plus": "0.3.1"` and a real copy under
