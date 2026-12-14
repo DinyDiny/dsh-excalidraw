@@ -517,8 +517,9 @@ export function createEditorPlugin(React, options = {}) {
     const [language, setLanguage] = useState(readLanguageChoice)
     const [background, setBackground] = useState(readBackgroundChoice)
     // Whether the plugin injects its system-prompt section. The host owns the
-    // value (and persists it); this is a mirror refreshed on mount.
-    const [readable, setReadable] = useState(true)
+    // value (and persists it); this is a mirror refreshed on mount. Off until
+    // the host says otherwise, so a failed read never opts a user in silently.
+    const [readable, setReadable] = useState(false)
     useEffect(() => {
       let live = true
       getJson('/prompt')

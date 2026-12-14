@@ -51,10 +51,14 @@ the npm version on its next build. Verify with
 - **Unreleased after 0.3.1:** the system-prompt section is no longer forced. The
   editor toolbar carries a **DSH readable** switch (`GET/POST
   /excalidraw/api/prompt`) that registers and unregisters the
-  `dsh-excalidraw:canvas` section live; the choice persists in the row's config
-  (`promptSection`, default `true`) through `configEditor.edit`, which restarts
-  the row and re-reads the value. A host without `configEditor` keeps the runtime
-  value only. `CONTRACT.md` §1/§3 and both READMEs document it.
+  `dsh-excalidraw:canvas` section live; **it is off by default**
+  (`promptSection: false`), so an install injects nothing until the user opts in.
+  The choice persists in the row's config through `configEditor.edit`, which
+  restarts the row and re-reads the value; a host without `configEditor` keeps the
+  runtime value only. `CONTRACT.md` §1/§3 and both READMEs document it. The
+  package `engines.dsh` now allows `0.3.0` (`<0.4.0`): the editor was verified on
+  DSH `0.3.0-rc.1` (243-row profile), where the client half and the tab mount
+  normally.
 - **0.3.1 (released 2026-12-07 late):** the canvas is drawn in **literal
   colours**. Excalidraw's dark theme applies
   `filter: invert(93%) hue-rotate(180deg)` to every canvas and stores colours

@@ -1,7 +1,7 @@
-# dsh-excalidraw — wire contract
+﻿# dsh-excalidraw 鈥?wire contract
 
-Everything below is normative. `xcal-host` implements §2–§4, `xcal-client`
-implements §5–§6. Change this file only with both halves in agreement.
+Everything below is normative. `xcal-host` implements 搂2鈥撀?, `xcal-client`
+implements 搂5鈥撀?. Change this file only with both halves in agreement.
 
 ## 1. Config (cordis row `config`)
 
@@ -10,11 +10,11 @@ implements §5–§6. Change this file only with both halves in agreement.
 | `mcpUrl` | string | `https://api.excalidraw.com/api/v1/mcp` | Excalidraw+ MCP endpoint (streamable HTTP) |
 | `mcpToken` | string | `''` | bearer token; when empty, resolved from `EXCALIDRAW_MCP_TOKEN`, then from the profile's own `mcp-excalidraw` row in `$DSH_PROFILE_DIR/cordis.patch.yml` |
 | `scenesDir` | string | `.dsh/excalidraw` | scene directory, relative to the session workspace |
-| `pollIntervalMs` | number | `1500` | client revision poll interval (clamped 500–10000) |
+| `pollIntervalMs` | number | `1500` | client revision poll interval (clamped 500鈥?0000) |
 | `autoOpen` | boolean | `true` | host asks the sidebar to open/focus the tab after a refresh |
 | `extraFontsDir` | string | `''` | directory of user-supplied fonts (`fonts.json` + the files); served under `/excalidraw/fonts-extra/` and registered by the client. This is the legal way to bring Excalifont or any other face |
 | `maxSceneBytes` | number | `4194304` | refuse to serve/write scenes larger than this |
-| `promptSection` | boolean | `true` | inject the `dsh-excalidraw:canvas` system-prompt section; the editor's "DSH readable" switch flips it live and writes this key back through the profile |
+| `promptSection` | boolean | `false` | inject the `dsh-excalidraw:canvas` system-prompt section; **off by default**, the editor's "DSH readable" switch flips it live and writes this key back through the profile |
 
 Config must be a `Config` schema on the plugin (`export const Config`) so a bad
 row fails loudly at activation instead of at first refresh.
@@ -38,9 +38,9 @@ once. `index.json`'s `entry.file` records the actual name and `entry.fingerprint
 (`{ mtimeMs, size }`) records the bytes it describes.
 
 - `slug`: `^[a-z0-9][a-z0-9-]{0,63}$`, derived from the scene name (lowercase,
-  non-alphanumerics → `-`, collapse runs, trim `-`), default `architecture`.
+  non-alphanumerics 鈫?`-`, collapse runs, trim `-`), default `architecture`.
 - Scene document: the object returned by `get_scene_content` (`{ type, version,
-  source, elements, appState, files, … }`) stored as JSON — the same object and
+  source, elements, appState, files, 鈥?}`) stored as JSON 鈥?the same object and
   field order, but not the wire bytes (whitespace is re-rendered).
 - `index.json` is the only revision source for reads. `revision` is a
   monotonically increasing integer (`Date.now()` is acceptable, but it must never
@@ -79,17 +79,17 @@ if it cannot. Never default to `process.cwd()`.
 
 | method + path | query / body | 200 response |
 | --- | --- | --- |
-| `GET /excalidraw/api/health` | — | `{ ok, revision, scenes, mcp: { configured, url }, store }` |
+| `GET /excalidraw/api/health` | 鈥?| `{ ok, revision, scenes, mcp: { configured, url }, store }` |
 | `GET /excalidraw/api/scenes` | `session?` (`sessionId?` alias) | `{ revision, items: [{ slug, name, sceneId, elements, updatedAt }] }` |
 | `GET /excalidraw/api/scene` | `session?` (`sessionId?`), `slug` (default `architecture`) | the scene document verbatim, `etag: "<revision>-<slug>"`; `304` when `if-none-match` matches |
-| `GET /excalidraw/api/focus` | — | `{ focus: { sessionId, at } \| null }`: the newest auto-open pointer across **every workspace this host has mounted**, so a refresh in another workspace still opens the tab. `cache-control: no-store` |
-| `GET /excalidraw/api/rev` | `session?` (`sessionId?`) | `{ revision, focus?, pollMs }`; `304` when `if-none-match` matches; must stay < 1 ms hot. Its ETag is `"rev-<revision>"` before a focus exists and `"rev-<revision>-<focus.at>"` after, so a focus write invalidates a cached poll. **Only what `/rev` itself issues matches** — `"rev-<revision>"` (no focus) or `"rev-<revision>-<focus.at>"`. The `rev-` namespace keeps a scene ETag (`"<revision>-<slug>"`) from ever aliasing it, numeric slug or not. `pollMs` is the host's `pollIntervalMs` (clamped 500–10000) and is the interval the client polls with |
+| `GET /excalidraw/api/focus` | 鈥?| `{ focus: { sessionId, at } \| null }`: the newest auto-open pointer across **every workspace this host has mounted**, so a refresh in another workspace still opens the tab. `cache-control: no-store` |
+| `GET /excalidraw/api/rev` | `session?` (`sessionId?`) | `{ revision, focus?, pollMs }`; `304` when `if-none-match` matches; must stay < 1 ms hot. Its ETag is `"rev-<revision>"` before a focus exists and `"rev-<revision>-<focus.at>"` after, so a focus write invalidates a cached poll. **Only what `/rev` itself issues matches** 鈥?`"rev-<revision>"` (no focus) or `"rev-<revision>-<focus.at>"`. The `rev-` namespace keeps a scene ETag (`"<revision>-<slug>"`) from ever aliasing it, numeric slug or not. `pollMs` is the host's `pollIntervalMs` (clamped 500鈥?0000) and is the interval the client polls with |
 | `POST /excalidraw/api/save` | `{ session?, slug?, name?, scene }` | the editor's autosave: `{ ok: true, slug, file, name, sceneId, elements, updatedAt, revision }`. `scene` is a whole Excalidraw document (`elements` + `appState` + `files`); the body bound follows `maxSceneBytes` |
 | `POST /excalidraw/api/delete` | `{ session?, slug }` | delete one scene: `{ ok: true, slug, revision, scenes }`. Removes the document, its meta sidecar, any exported `<slug>.svg` and the index entry, then bumps the revision. A missing scene is 400 `no-scene`; a malformed slug is 400 `bad-request` and never reaches the filesystem |
-| `POST /excalidraw/api/active` | `{ session?, slug, name? }` | the editor's report of the scene it is showing: `{ ok: true, active: { slug, name, at } }`. Held in host memory per session (`GET /excalidraw/api/active?session=…` reads it back); a restart loses it and the next mounted tab re-reports |
+| `POST /excalidraw/api/active` | `{ session?, slug, name? }` | the editor's report of the scene it is showing: `{ ok: true, active: { slug, name, at } }`. Held in host memory per session (`GET /excalidraw/api/active?session=鈥 reads it back); a restart loses it and the next mounted tab re-reports |
 | `POST /excalidraw/api/diagnostic` | `{ session?, stage, detail }` | one appended line in `<scenesDir>/client-diagnostic.log` (OS temp when no session resolves); `{ ok: true, file }`. The browser half's only channel to the host log |
-| `POST /excalidraw/api/refresh` | `{ session?, sceneId?, slug?, name? }` | same as the tool result (§4); failures are `{ ok: false, error, message }` with the status from the table below |
-| `GET /excalidraw/api/prompt` | — | `{ enabled }`: whether the `dsh-excalidraw:canvas` system-prompt section is injected |
+| `POST /excalidraw/api/refresh` | `{ session?, sceneId?, slug?, name? }` | same as the tool result (搂4); failures are `{ ok: false, error, message }` with the status from the table below |
+| `GET /excalidraw/api/prompt` | 鈥?| `{ enabled }`: whether the `dsh-excalidraw:canvas` system-prompt section is injected |
 | `POST /excalidraw/api/prompt` | `{ enabled: boolean }` | switch that section live and persist it in the row's config (best effort; a failed write is logged, the runtime value still applies); answers `{ enabled }` |
 
 Error bodies: `{ "error": "<code>", "message": "<human text>" }` with codes
@@ -101,8 +101,8 @@ log only; a `no-scene` message never names the store root. Status: 400 for the f
 `ctx.connection.requestRejection` refuses the request (browser-trust fence), and
 **405 `bad-request`** for a wrong method on an existing path.
 
-Both spellings of the session parameter are accepted everywhere — `session`
-(this table) and `sessionId` (the client half's spelling) — in the query string
+Both spellings of the session parameter are accepted everywhere 鈥?`session`
+(this table) and `sessionId` (the client half's spelling) 鈥?in the query string
 and in the refresh body, `sessionId` first.
 
 ## 4. Tool (host half)
@@ -124,13 +124,11 @@ Result (`structuredContent` + a one-line text summary for the transcript):
 ```
 
 A cancelled call (`exec.signal` aborted) rejects with `AbortError` and writes
-nothing — no scene, no index entry, no focus pointer — even if the MCP response
+nothing 鈥?no scene, no index entry, no focus pointer 鈥?even if the MCP response
 had already arrived.
 
-Behaviour: resolve token → MCP `initialize` + `notifications/initialized` →
-`tools/call get_scene_content { sceneId }` → validate (`elements` is an array) →
-write scene + meta atomically → bump revision → (if `autoOpen`) ask the sidebar to
-open the tab → return. A second tool `excalidraw_open` (`{ slug? }`) only opens the
+Behaviour: resolve token 鈫?MCP `initialize` + `notifications/initialized` 鈫?`tools/call get_scene_content { sceneId }` 鈫?validate (`elements` is an array) 鈫?write scene + meta atomically 鈫?bump revision 鈫?(if `autoOpen`) ask the sidebar to
+open the tab 鈫?return. A second tool `excalidraw_open` (`{ slug? }`) only opens the
 tab. Failures return `{ ok: false, error, message }`, never throw.
 
 ```jsonc
@@ -150,7 +148,7 @@ answering questions about "my canvas" instead of guessing from file timestamps.
 ```jsonc
 // name: excalidraw_export
 { "slug": "architecture",   // optional; newest stored scene by default
-  "format": "svg" }         // optional; only "svg" — anything else is bad-request
+  "format": "svg" }         // optional; only "svg" 鈥?anything else is bad-request
 ```
 
 Result: `{ ok, slug, file, format: "svg", bytes, elements }`, where `file` is
@@ -163,12 +161,12 @@ on a canvas.
 
 The client half mounts the same scene view on **two surfaces**:
 
-1. **DSH's native slot** — when the client context serves `slots`,
+1. **DSH's native slot** 鈥?when the client context serves `slots`,
    `ctx.get('slots').inject('conversation.view', () => ctx.get('slots').register({
    name: 'conversation.view', id: 'excalidraw', order: 42, label, inject: (sessionId)
    => ({ sessionId }) }, NativeDesignView))` puts an **Excalidraw** view beside Chat and
    Trajectory. This is what makes the plugin work on a stock DSH.
-2. **dsh-better-sidebar** — when that plugin is present, `registerTab` adds the
+2. **dsh-better-sidebar** 鈥?when that plugin is present, `registerTab` adds the
    **Excalidraw** sidebar tab (with the file viewer and file icon).
 
 Both surfaces share `useScene`, `SceneCanvas`, the export pipeline and the focus
@@ -184,7 +182,7 @@ module itself never fetches a font until a scene uses one.
 Module dependencies (`dsh.client.inject`): **only `@deepseek-ai/dsh-client-locale`**
 (the plugin registers its copy through `ctx.locale`). `dsh-better-sidebar` is
 consumed as a *service* (`ctx.inject(['betterSidebar'])`), not as a module, and the
-plugin uses no slot registry — an unused module dependency here would block
+plugin uses no slot registry 鈥?an unused module dependency here would block
 activation in any profile that does not install it (review round 10).
 
 Built artifact; source is `src/client.mjs` (+ `src/renderer.mjs`) and
@@ -193,7 +191,7 @@ Built artifact; source is `src/client.mjs` (+ `src/renderer.mjs`) and
 ```js
 window.__ModuleLoader__.load({
   id: 'dsh-excalidraw',
-  factory(require) { /* … */ return { inject: [...], apply(ctx) { … } }; },
+  factory(require) { /* 鈥?*/ return { inject: [...], apply(ctx) { 鈥?} }; },
 });
 ```
 
@@ -207,7 +205,7 @@ window.__ModuleLoader__.load({
   available, else the literals above.
 - **Three more things the same service gives us for free** (all in this release,
   all optional when the service is absent):
-  1. `registerFileViewer` for real `.excalidraw` files — `{ id:
+  1. `registerFileViewer` for real `.excalidraw` files 鈥?`{ id:
      'excalidraw:file', exts: ['excalidraw'], priority: 10, fetchStrategy:
      'fsRead', detect: (path, head) => /\.excalidraw\.json$/i.test(path) },`
      parsing the `content` the host already read and rendering it with the same
@@ -216,15 +214,15 @@ window.__ModuleLoader__.load({
   2. `registerFileIcon` for `exts: ['excalidraw']` (+ `names: []` unused) using the
      package icon, so the tree/crumbs show the diagram glyph.
   3. no plugin-local settings: `autoOpen` and `pollIntervalMs` are **host** config
-     (§1), delivered through the focus handshake and `/rev`'s `pollMs`.
+     (搂1), delivered through the focus handshake and `/rev`'s `pollMs`.
 - Without `betterSidebar` only the sidebar surface is absent: `ctx.inject` never
-  fires, so the file viewer, the file icon and the tab stay unregistered — the
+  fires, so the file viewer, the file icon and the tab stay unregistered 鈥?the
   native `conversation.view` above still works, and the native focus watcher is
   installed instead of the tab one. Do not steal other viewers.
 - Auto-open is a better-sidebar feature: its watcher calls `openTab`. DSH has no
-  public API to switch a slot view — `uiConversation.binding().activate()` only
-  knows registered target builders (chat, trajectory, …), and a plugin view id is
-  not one — so on a stock DSH the Excalidraw tab is opened by clicking it. Exactly
+  public API to switch a slot view 鈥?`uiConversation.binding().activate()` only
+  knows registered target builders (chat, trajectory, 鈥?, and a plugin view id is
+  not one 鈥?so on a stock DSH the Excalidraw tab is opened by clicking it. Exactly
   one watcher runs per profile, and the host still records the focus pointer.
 - The `.excalidraw` file viewer relies on better-sidebar handing over the file
   content; better-sidebar refuses to read files above its own 5 MiB editable
@@ -233,13 +231,13 @@ window.__ModuleLoader__.load({
 - `excalidraw_import` reads a file only when it resolves inside the session
   workspace, only for `.excalidraw`/`.json`, bounded by `maxSceneBytes`, and
   never contacts the MCP endpoint. It accepts `path` XOR `scene`.
-- The scene surface is preview-only: drag/wheel pans, ⌘/Ctrl+wheel and pinch
+- The scene surface is preview-only: drag/wheel pans, 鈱?Ctrl+wheel and pinch
   zoom at the cursor, click selects the topmost element, Shift+click toggles,
-  Shift+drag marquees, ⌘/Ctrl+A selects all, and `Esc` clears. Selection is
+  Shift+drag marquees, 鈱?Ctrl+A selects all, and `Esc` clears. Selection is
   local UI state; the plugin never writes an edited scene back.
 - A session restored from disk is not "live": the resolver first asks the
   working-directory service, then its header, then the persisted workspace table
-  (`$DSH_HOME/storages/workspace.json`, sessionIds → path). Only when none of
+  (`$DSH_HOME/storages/workspace.json`, sessionIds 鈫?path). Only when none of
   those knows the session does the view report `no-session`.
 - Polling: only while mounted and `document.visibilityState === 'visible'`;
   `GET /excalidraw/api/rev` with the current `etag`; on change, refetch the scene.
@@ -292,7 +290,7 @@ the Emoji font also fall back to the browser stack. `fonts/README.md` records th
 Rules:
 - the route is a **prefix** (`/excalidraw/fonts/`), refuses untrusted callers with
   `403` like every other route, accepts only `GET`/`HEAD` (`405` otherwise), and
-  serves **only** names in `fonts/MANIFEST.json` (`404` otherwise) — the path can
+  serves **only** names in `fonts/MANIFEST.json` (`404` otherwise) 鈥?the path can
   never reach another package file;
 - the response is `font/woff2` with `cache-control: public, max-age=31536000,
   immutable` and `x-content-type-options: nosniff`;
@@ -353,8 +351,8 @@ export function sceneBounds(elements) -> { minX, minY, maxX, maxY } | null
 - Skips `isDeleted === true`, unknown types, and elements with non-finite
   geometry. Never emits `NaN`, `undefined`, or `null` inside the SVG.
 - Supports: `rectangle`, `ellipse`, `diamond`, `line`, `arrow`, `text`, `frame`,
-  `image` (drawn from a `data:image/…;base64,` URL in the scene's `files`, else a
-  placeholder rect with the image's x/y/w/h — never a network fetch).
+  `image` (drawn from a `data:image/鈥?base64,` URL in the scene's `files`, else a
+  placeholder rect with the image's x/y/w/h 鈥?never a network fetch).
 - Honours: `x, y, width, height, angle, strokeColor, backgroundColor,
   fillStyle, strokeWidth, strokeStyle (solid|dashed|dotted), opacity, roundness`.
   `roughness` is ignored; rendering is always clean.
@@ -364,7 +362,7 @@ export function sceneBounds(elements) -> { minX, minY, maxX, maxY } | null
 - Arrows/lines: build the polyline from `points` (`x + px`, `y + py`), honour
   `startArrowhead`/`endArrowhead` (`arrow`, `triangle`, `bar`, `dot`, `null`).
 - Bound arrow labels render at the polyline midpoint with a small white chip.
-- Order: array order (Excalidraw already stores z-order) — do not sort by `id`.
+- Order: array order (Excalidraw already stores z-order) 鈥?do not sort by `id`.
 - Deterministic output: identical elements must produce byte-identical SVG.
 
 ### Renderer details that are normative
@@ -372,7 +370,7 @@ export function sceneBounds(elements) -> { minX, minY, maxX, maxY } | null
 - Fills with `fillStyle: hachure` / `cross-hatch` / `zigzag` are drawn with SVG
   `<pattern>` hatch strokes (one pattern per colour+density, deduplicated, emitted
   in a single `<defs>`), not a solid tint.
-- An `image` element whose `fileId` resolves to a `data:image/…;base64,` URL in the
+- An `image` element whose `fileId` resolves to a `data:image/鈥?base64,` URL in the
   scene's `files` is drawn as `<image>` stretched to its box; any other value
   (remote URL, `javascript:`, an unknown file id) renders the placeholder.
 - The renderer receives the scene's `files` map from both halves, so an export and
@@ -382,13 +380,13 @@ export function sceneBounds(elements) -> { minX, minY, maxX, maxY } | null
 
 - `node --test test/` must pass with **no dependencies** (Node 22 built-ins only).
 - `test/renderer.test.mjs`: fixture `test/fixtures/design-scene.json` (47 real
-  elements, the design of this plugin) → SVG asserts: every element accounted
+  elements, the design of this plugin) 鈫?SVG asserts: every element accounted
   for, viewBox covers bounds, no `NaN`, title text present, `<svg` well-formed,
   determinism across two runs.
 - `test/store.test.mjs`: slug derivation, atomic write, revision monotonicity,
   path escape refusal.
 - `test/mcp.test.mjs`: the JSON-RPC client against a local `node:http` fake MCP
-  server (initialize → tools/call → result), plus SSE and plain-JSON responses and
+  server (initialize 鈫?tools/call 鈫?result), plus SSE and plain-JSON responses and
   an error frame.
 - `test/client.test.mjs`: load `client.js` in Node with a stub
   `globalThis.window.__ModuleLoader__` and a stub `require('react')`; assert the

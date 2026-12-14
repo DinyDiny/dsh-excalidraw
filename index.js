@@ -170,7 +170,7 @@ export function apply(ctx, config) {
   // and how to read it. It used to be unconditional; the editor's "DSH readable"
   // switch now owns it, and the choice persists in the row's config when the
   // profile allows a write (a write restarts the row, which re-reads the value).
-  let promptEnabled = resolved.promptSection !== false
+  let promptEnabled = resolved.promptSection === true
   const promptListeners = new Set()
   const persistPrompt = async (enabled) => {
     const editor = typeof ctx.get === 'function' ? ctx.get('configEditor') : undefined

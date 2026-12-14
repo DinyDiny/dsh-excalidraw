@@ -66,14 +66,14 @@ test('resolveConfig fills every documented default', () => {
   }
 })
 
-test('resolveConfig keeps promptSection a boolean, on by default', () => {
-  assert.equal(CONFIG_DEFAULTS.promptSection, true)
-  assert.equal(resolveConfig({}).promptSection, true)
-  assert.equal(resolveConfig({ promptSection: false }).promptSection, false)
+test('resolveConfig keeps promptSection a boolean, off by default', () => {
+  assert.equal(CONFIG_DEFAULTS.promptSection, false)
+  assert.equal(resolveConfig({}).promptSection, false)
   assert.equal(resolveConfig({ promptSection: true }).promptSection, true)
+  assert.equal(resolveConfig({ promptSection: false }).promptSection, false)
   // Anything that is not a boolean keeps the documented default.
   for (const value of ['no', 0, 1, null, {}]) {
-    assert.equal(resolveConfig({ promptSection: value }).promptSection, true)
+    assert.equal(resolveConfig({ promptSection: value }).promptSection, false)
   }
 })
 

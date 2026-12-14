@@ -337,7 +337,7 @@ test('the editor toolbar carries the "DSH readable" switch', () => {
   const input = toggle.children.find((child) => child !== null && child.type === 'input');
   assert.equal(input.props.type, 'checkbox');
   assert.equal(input.props.role, 'switch');
-  assert.equal(input.props.checked, true, 'the hint is on until the host says otherwise');
+  assert.equal(input.props.checked, false, 'off until the host says otherwise');
   assert.equal(typeof input.props.onChange, 'function');
   const text = toggle.children.find((child) => child !== null && child.props?.className === 'dsh-exc-switch-text');
   assert.deepEqual([].concat(text.children), ['readable.label']);

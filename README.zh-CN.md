@@ -48,7 +48,7 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # 本地 clo
 - **零成本的只读视图。** 对话视图里的 **Excalidraw** 用同一个纯 SVG 渲染器，不加载编辑器 bundle，原生 DSH 也能看。
 - **五个智能体工具**：导入、从 Excalidraw+ 刷新、打开、导出，以及读取「编辑器此刻正在显示的场景」。
 - **自带字体、双语界面**（跟随 DSH 语言，或固定简体中文 / English）、**画布背景预设**（跟随主题 + 四浅四深，含纯白与纯黑）。
-- **提示词注入可关。** 工具栏的 **DSH可读** 开关决定插件是否告诉智能体这块画布的存在；关掉后不会向系统提示词注入任何内容。
+- **提示词注入默认关闭。** 工具栏的 **DSH可读** 开关决定插件是否告诉智能体这块画布的存在；打开之前，插件不会向系统提示词注入任何内容。
 
 ## 日常用法
 
@@ -93,12 +93,12 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # 本地 clo
 | `pollIntervalMs` | `1500` | 版本轮询间隔（500–10000） |
 | `autoOpen` | `true` | 刷新/导入时是否请求 UI 打开场景 |
 | `maxSceneBytes` | `4194304` | 拒绝更大的场景文档 |
-| `promptSection` | `true` | 是否向智能体的系统提示词注入画布说明（工具栏「DSH可读」开关） |
+| `promptSection` | `false` | 是否向智能体的系统提示词注入画布说明（工具栏「DSH可读」开关），默认关闭 |
 | `extraFontsDir` | `''` | 只读视图与导出使用的自定义字体目录 |
 
 ## 环境要求
 
-- **DSH** `>= 0.2.1-rc.1 < 0.3.0`。编辑器 tab 依赖 DSH 的右侧边栏；只读 SVG 视图在原生 DSH 上就能用。
+- **DSH** `>= 0.2.1-rc.1 < 0.4.0`。编辑器 tab 依赖 DSH 的右侧边栏；只读 SVG 视图在原生 DSH 上就能用。
 - **Node.js** `>= 22.19`。
 - **Excalidraw+** 可选 —— 只有 `excalidraw_refresh` 需要。
 

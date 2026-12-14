@@ -290,27 +290,33 @@ test('health reports a configured token without ever echoing it', async (t) => {
 
 test('the prompt section is switchable over /prompt', async (t) => {
   const { state } = await mount(t)
-  // The "DSH readable" hint is injected by default.
-  assert.equal(state.promptSections.length, 1)
-  assert.equal(state.promptSections[0].name, 'dsh-excalidraw:canvas')
+  // Off by default: the plugin injects nothing until the user opts in.
+  assert.equal(state.promptSections.length, 0)
   const initial = await call(state, ROUTE_PATHS.prompt)
   assert.equal(initial.statusCode, 200)
-  assert.deepEqual(json(initial), { enabled: true })
-
-  const off = await call(state, ROUTE_PATHS.prompt, { method: 'POST', body: { enabled: false } })
-  assert.equal(off.statusCode, 200)
-  assert.deepEqual(json(off), { enabled: false })
-  assert.equal(state.promptSections.length, 0, 'switching off unregisters the section')
+  assert.deepEqual(json(initial), { enabled: false })
 
   const on = await call(state, ROUTE_PATHS.prompt, { method: 'POST', body: { enabled: true } })
+  assert.equal(on.statusCode, 200)
   assert.deepEqual(json(on), { enabled: true })
-  assert.equal(state.promptSections.length, 1, 'switching on registers it again')
+  assert.equal(state.promptSections.length, 1, 'switching on registers the section')
+  assert.equal(state.promptSections[0].name, 'dsh-excalidraw:canvas')
+
+  const off = await call(state, ROUTE_PATHS.prompt, { method: 'POST', body: { enabled: false } })
+  assert.deepEqual(json(off), { enabled: false })
+  assert.equal(state.promptSections.length, 0, 'switching off unregisters it again')
 
   const bad = await call(state, ROUTE_PATHS.prompt, { method: 'POST', body: { enabled: 'yes' } })
   assert.equal(bad.statusCode, 400)
   assert.equal(json(bad).error, 'bad-request')
   const wrong = await call(state, ROUTE_PATHS.prompt, { method: 'DELETE' })
   assert.equal(wrong.statusCode, 405)
+})
+
+test('promptSection: true mounts with the hint', async (t) => {
+  const { state } = await mount(t, { config: { promptSection: true } })
+  assert.equal(state.promptSections.length, 1)
+  assert.deepEqual(json(await call(state, ROUTE_PATHS.prompt)), { enabled: true })
 })
 
 test('promptSection: false mounts without the hint', async (t) => {
