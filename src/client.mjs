@@ -2,9 +2,10 @@
  * dsh-excalidraw — client half.
  *
  * A lazy client module for DSH's module loader: `scripts/build-client.mjs`
- * inlines `src/renderer.mjs` and wraps this factory into `client.js`, which
- * registers the "Excalidraw" sidebar tab and a `.excalidraw` file viewer through
- * `ctx.betterSidebar`.
+ * inlines `src/renderer.mjs` and wraps this factory into `client.js`. The
+ * editor half registers the host's right-sidebar tab kind `excalidraw` itself;
+ * this half adds DSH's native `conversation.view` (the read-only view) and,
+ * when dsh-better-sidebar is present, the `.excalidraw` file viewer and icon.
  *
  * This file is authored as an ESM factory with no imports: the build strips the
  * `export` keyword and calls `createPlugin(React)` inside the loader factory, so
@@ -38,22 +39,16 @@ export function createPlugin(React) {
   const DICT = {
     en: {
       title: 'Excalidraw',
-      description: 'Live Excalidraw scene of this workspace',
-      refresh: 'Refresh',
-      refreshTitle: 'Pull the newest scene from Excalidraw+',
       empty: 'No scene yet. Ask the agent to refresh from Excalidraw+ or import a local scene.',
       loading: 'Loading scene…',
       error: 'Could not load the scene',
-      updated: 'Updated',
       elements: 'elements',
       noScene: 'No scene yet',
       readonly: 'Read-only',
       exportSvg: 'SVG',
       exportPng: 'PNG',
       exportSvgTitle: 'Download the scene as SVG',
-      exportPngTitle: 'Download the scene as PNG (up to 2x, capped at 2048 px)',
       exportFailed: 'Export failed',
-      follow: 'Follow',
       emptyHint: 'Ask the agent to refresh or import a scene first',
       canvasHint: 'Drag to pan · ⌘/Ctrl + wheel or pinch to zoom · Shift-drag to select',
       selected: 'selected',
@@ -64,22 +59,16 @@ export function createPlugin(React) {
     },
     zh: {
       title: 'Excalidraw 图',
-      description: '当前工作区的实时 Excalidraw 场景',
-      refresh: '刷新',
-      refreshTitle: '从 Excalidraw+ 拉取最新场景',
       empty: '还没有场景。让 agent 从 Excalidraw+ 刷新，或导入本地场景。',
       loading: '正在加载场景…',
       error: '场景加载失败',
-      updated: '更新于',
       elements: '个元素',
       noScene: '暂无场景',
       readonly: '只读',
       exportSvg: 'SVG',
       exportPng: 'PNG',
       exportSvgTitle: '把当前场景下载为 SVG',
-      exportPngTitle: '把当前场景下载为 PNG（最多 2 倍，长边上限 2048 px）',
       exportFailed: '导出失败',
-      follow: '跟随最新',
       emptyHint: '先让 agent 刷新或导入一次场景',
       canvasHint: '拖动平移 · ⌘/Ctrl + 滚轮或双指缩放 · Shift + 拖动框选',
       selected: '已选中',
@@ -1555,99 +1544,6 @@ export function createPlugin(React) {
   }
 
   /* ------------------------------------------------------------------ */
-  /* the tab                                                             */
-  /* ------------------------------------------------------------------ */
-
-  function DesignTab({ ctx, store, scope, visible }) {
-    const api = useMemo(() => createApi(ctx), [ctx]);
-    const t = useMemo(() => createTranslate(ctx), [ctx]);
-    // The two settings the descriptor declares are real: they live in the
-    // sidebar's own prefs document under `pluginSettings[id]`.
-    // The host owns the poll interval (config.pollIntervalMs) and the auto-open
-    // decision (config.autoOpen); both reach the client through /rev and focus.
-    const tab = useScene(api, scope, visible, hostPollMs);
-    const rendered = useMemo(() => renderSafely(tab.scene), [tab.scene]);
-    const [exportError, setExportError] = useState(null);
-    const [exporting, setExporting] = useState(false);
-    const canExport = rendered !== null && rendered.svg !== '' && !exporting;
-    const fileName = tab.slug ?? 'excalidraw-scene';
-
-    const doExport = useCallback(async (kind) => {
-      if (!canExport) return;
-      setExportError(null);
-      setExporting(true);
-      try {
-        // Both formats go through the self-contained SVG: a downloaded file (and
-        // the <img> the PNG path draws) is a separate document where the page's
-        // @font-face rules do not apply, so the fonts have to be embedded.
-        const artifacts = await exportArtifacts(ctx, tab.scene, rendered);
-        if (kind === 'svg') await downloadSvg(fileName, artifacts.svg);
-        else await downloadPng(fileName, artifacts.png);
-      } catch (error) {
-        setExportError(String(error?.message ?? error));
-      } finally {
-        setExporting(false);
-      }
-    }, [canExport, ctx, fileName, rendered, tab.scene]);
-
-    const subtitle = tab.status === 'ready' && tab.scene !== null
-      ? `${tab.slug ?? 'architecture'} · ${tab.scene.elements.length} ${t('elements')}`
-      : tab.status === 'empty' ? t('noScene')
-        : tab.status === 'error' ? t('error') : t('loading');
-
-    const failed = tab.status === 'error' || (tab.error !== null && tab.error !== undefined) || exportError !== null;
-    return h('div', { className: 'dsh-xcal' },
-      h('div', { className: 'dsh-xcal-head' },
-        h('div', { className: 'dsh-xcal-titles' },
-          h('div', { className: 'dsh-xcal-title' }, t('title')),
-          h('div', { className: 'dsh-xcal-sub' }, subtitle)),
-        tab.revision === undefined ? null : h('span', { className: 'dsh-xcal-rev' }, `rev ${tab.revision}`)),
-      h('div', { className: 'dsh-xcal-tools' },
-        h('button', {
-          type: 'button',
-          className: 'dsh-xcal-btn dsh-xcal-btn-primary',
-          title: tab.status === 'empty' ? t('emptyHint') : t('refreshTitle'),
-          disabled: tab.refreshing || tab.status === 'empty',
-          onClick: () => tab.refresh(tab.slug),
-        }, t('refresh')),
-        tab.items.length > 1
-          ? h('select', {
-            className: 'dsh-xcal-select',
-            value: tab.slug ?? '',
-            onChange: (event) => {
-              tab.pick(event.target.value);
-            },
-          }, tab.items.map((entry) => h('option', { key: entry.slug, value: entry.slug }, entry.name ?? entry.slug)))
-          : null,
-        tab.status === 'empty'
-          ? h('button', {
-            type: 'button', className: 'dsh-xcal-btn', title: t('emptyHint'),
-            onClick: () => tab.unpin(),
-          }, t('follow'))
-          : null,
-        h('span', { className: 'dsh-xcal-grow' }),
-        h('button', {
-          type: 'button', className: 'dsh-xcal-btn', title: t('exportSvgTitle'),
-          disabled: !canExport, onClick: () => doExport('svg'),
-        }, t('exportSvg')),
-        h('button', {
-          type: 'button', className: 'dsh-xcal-btn', title: t('exportPngTitle'),
-          disabled: !canExport, onClick: () => doExport('png'),
-        }, t('exportPng')),
-        h('span', { className: 'dsh-xcal-rev' }, t('readonly'))),
-      h(SceneCanvas, { rendered, scene: tab.scene, t, error: tab.error, status: tab.status }),
-      h('div', { className: 'dsh-xcal-foot' },
-        h('span', { className: `dsh-xcal-dot${failed ? ' error' : ''}` }),
-        h('span', { title: tab.error ?? exportError ?? '' }, tab.status === 'empty'
-          ? t('noScene')
-          : failed
-          ? `${tab.error !== null && tab.error !== undefined ? t('error') : t('exportFailed')}: ${String(tab.error ?? exportError ?? '').slice(0, 60)}`
-          : tab.updatedAt !== undefined
-            ? `${t('updated')} ${formatClock(tab.updatedAt)}`
-            : tab.status === 'ready' ? `${tab.scene?.elements.length ?? 0} ${t('elements')}` : t('loading'))));
-  }
-
-  /* ------------------------------------------------------------------ */
   /* the file viewer                                                     */
   /* ------------------------------------------------------------------ */
 
@@ -1740,11 +1636,54 @@ export function createPlugin(React) {
   }
 
   /**
-   * Poll the durable focus pointer. `mode: 'tab'` opens the better-sidebar tab;
-   * `mode: 'native'` activates the conversation view (stock DSH). Exactly one
-   * watcher is installed per profile, so a refresh never opens two surfaces.
+   * Open the editor page in the host's right sidebar (kind `excalidraw`).
+   *
+   * The plugin registers that kind itself (src/editor/plugin.mjs), so the
+   * host's own right-Sidebar service is the way in. Nothing else may claim
+   * the kind: better-sidebar mirrors every tab descriptor it is given into the
+   * host registry, and a host kind carries one implementation per band — two
+   * `extension` implementations on one kind are refused.
+   * @param ctx - the plugin context.
+   * @param sessionId - the session whose scene is shown.
+   * @returns whether the open was handed to the host.
    */
-  function watchFocus(ctx, service, t, options = {}) {
+  async function openEditorTab(ctx, sessionId) {
+    if (typeof sessionId !== 'string' || sessionId === '') return false;
+    try {
+      const right = typeof ctx.get === 'function' ? ctx.get('sidebarRight') : undefined;
+      if (typeof right?.openTab !== 'function') return false;
+      // The host opens a page in the session ON SCREEN; the focus pointer names
+      // the session the scene belongs to. When they differ, opening would show
+      // this session a scene it does not have (an empty canvas, silently), so
+      // the pointer stays unconsumed and the watcher tries again when that
+      // session is on screen — a refresh in a background session opens nothing.
+      if (right.mounted?.getSnapshot() !== sessionId) return false;
+      // The scene to show: the newest stored one, the rule the read-only view
+      // follows too, so an open lands on what was just refreshed.
+      let slug;
+      try {
+        const listed = await createApi(ctx).scenes({ sessionId });
+        slug = pickSceneSlug(listed.payload?.items ?? []);
+      } catch {
+        slug = undefined;
+      }
+      right.openTab(TAB_TYPE, { params: { slug } });
+      return true;
+    } catch (error) {
+      // The host refused the open (a kind nothing registered, say): say so
+      // instead of letting the auto-open stop silently.
+      ctx.logger?.warn?.(`dsh-excalidraw: the host refused to open the Excalidraw tab: ${String(error?.message ?? error)}`);
+      return false;
+    }
+  }
+
+  /**
+   * Poll the durable focus pointer. `mode: 'tab'` opens the editor page in the
+   * host's right sidebar; `mode: 'native'` activates the conversation view
+   * (stock DSH). Exactly one watcher is installed per profile, so a refresh
+   * never opens two surfaces.
+   */
+  function watchFocus(ctx, options = {}) {
     if (typeof document === 'undefined' || typeof window === 'undefined') return () => {};
     let handled = Symbol('none');
     let timer = null;
@@ -1761,9 +1700,8 @@ export function createPlugin(React) {
         if (handled === focus.at) return;
         let opened = false;
         try {
-          if (service !== undefined && typeof service.openTab === 'function') {
-            service.openTab({ type: TAB_TYPE, title: t('title') }, { sessionId: focus.sessionId });
-            opened = true;
+          if (options.mode === 'tab') {
+            opened = await openEditorTab(ctx, focus.sessionId);
           } else if (options.mode === 'native') {
             // Stock DSH: activate the registered conversation view instead.
             opened = activateNativeView(ctx, focus.sessionId);
@@ -1810,6 +1748,7 @@ export function createPlugin(React) {
       parseScene, formatClock, createApi, createTranslate, pickSceneSlug, followTarget, renderSafely,
       withStyle, withMetadata, injectIntoRoot, rootTagEnd, base64Of, embeddedFontCss, exportFonts, fontCharacters,
       fetchExtraFonts, activateNativeView, nativeViewRequestAction, settleViewRequest,
+      openEditorTab,
       wheelZoomFactor, wheelIntent, zoomAt, panBy, screenToScene, sceneToScreen,
       marqueeRect, fitScaleFor, geometryScreenBox, selectionBounds,
       fontNotice, exportArtifacts, injectFontFaces, fontFaceRule, pngInput,
@@ -1870,15 +1809,17 @@ export function createPlugin(React) {
         ctx.effect(() => nativeDispose, 'dsh-excalidraw: native conversation view');
       }
 
-      // The watcher runs in every profile: with better-sidebar it opens the tab,
-      // without it it activates the conversation view (round 16 — it used to be
-      // registered only inside the better-sidebar callback and thus never ran).
+      // The watcher runs in every profile: with better-sidebar it opens the
+      // editor page in the right sidebar, without it it activates the
+      // conversation view (round 16 — it used to be registered only inside the
+      // better-sidebar callback and thus never ran).
       const sidebarService = typeof ctx.get === 'function' ? ctx.get('betterSidebar') : undefined;
       if (sidebarService === undefined) {
-        // No better-sidebar: the conversation view is the only surface, so its
-        // watcher is installed here (it used to be unreachable in this profile).
+        // No better-sidebar: there is no file viewer to register, and the
+        // auto-open activates the conversation view instead of opening the
+        // editor page (the right sidebar still carries the editor tab).
         ctx.effect(
-          () => watchFocus(ctx, undefined, pluginTranslate ?? createTranslate(ctx), { mode: 'native' }),
+          () => watchFocus(ctx, { mode: 'native' }),
           'dsh-excalidraw: focus watcher (native)',
         );
       }
@@ -1886,20 +1827,10 @@ export function createPlugin(React) {
       ctx.inject(['betterSidebar'], (bctx) => {
         const service = bctx.betterSidebar;
         if (service === undefined) {
-          bctx.logger?.warn?.('dsh-excalidraw: dsh-better-sidebar is not mounted, so the Excalidraw tab cannot register');
+          bctx.logger?.warn?.('dsh-excalidraw: dsh-better-sidebar is not mounted, so the .excalidraw file viewer cannot register');
           return;
         }
         const t = pluginTranslate ?? createTranslate(bctx);
-
-        bctx.effect(() => service.registerTab({
-          id: TAB_TYPE,
-          title: () => t('title'),
-          description: () => t('description'),
-          icon: iconOf,
-          order: 42,
-          single: true,
-          component: (props) => h(DesignTab, { ...props, key: props.scope?.sessionId ?? 'none' }),
-        }), 'dsh-excalidraw: Excalidraw tab');
 
         bctx.effect(() => service.registerFileViewer({
           id: 'excalidraw:file',
@@ -1924,7 +1855,7 @@ export function createPlugin(React) {
           icon: () => iconOf(14),
         }), 'dsh-excalidraw: file icon');
 
-        bctx.effect(() => watchFocus(bctx, service, t, { mode: 'tab' }), 'dsh-excalidraw: focus watcher');
+        bctx.effect(() => watchFocus(bctx, { mode: 'tab' }), 'dsh-excalidraw: focus watcher');
       });
     },
   };

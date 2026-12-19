@@ -32,9 +32,9 @@ Three halves, one contract (see `CONTRACT.md` for the exact shapes):
    - A `chokidar`-free `fs.watch` on the scene directory, so a scene written by
      *anything* (agent, editor, git checkout) also bumps the revision.
 2. **Client half** (`client.js`, loaded through `window.__ModuleLoader__.load`)
-   - Registers the `Design` tab through `ctx.betterSidebar.registerTab` when
-     dsh-better-sidebar is installed (it is, in this profile), and falls back to a
-     plain file viewer registration otherwise.
+   - Registers the right-sidebar **editor** tab itself (the host kind
+   `excalidraw`) and the native `conversation.view`; dsh-better-sidebar is used
+   only for the `.excalidraw` file viewer and the tree icon.
    - Polls `/excalidraw/api/rev` while visible, refetches on change, renders.
 3. **Renderer** (`src/renderer.mjs`, shared, pure)
    - Turns Excalidraw scene JSON into a single `<svg>` string: the subset the
@@ -51,7 +51,7 @@ Three halves, one contract (see `CONTRACT.md` for the exact shapes):
 | Poll the revision endpoint, not SSE | One 200-byte request per 1.5 s while the tab is visible; no socket lifecycle to get wrong inside someone else's sidebar plugin. |
 | Store the scene as a file | Debuggable, diffable, works offline, survives restarts, and lets the renderer be tested from Node without the browser. |
 | Scene file under `<cwd>/.dsh/excalidraw/` | Per-workspace, invisible to the file tree's normal work, easy to gitignore. |
-| `ctx.betterSidebar` as the primary mount | It is the profile's actual sidebar implementation and its service is explicitly open to third-party plugins. |
+| The host's own right-sidebar kind | A host kind carries one implementation per band, and better-sidebar mirrors every descriptor it is given into the host registry — so the plugin registers the kind itself and hands better-sidebar no tab descriptor. |
 
 ## Status
 
