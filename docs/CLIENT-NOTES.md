@@ -6,20 +6,31 @@ module. Edit the sources, never the artifact.
 
 ## Mount points
 
-Two surfaces: DSH's native `conversation.view` slot (always registered when the
-`slots` service is present, so a stock DSH shows a **Design** view) and, when
-dsh-better-sidebar is installed, the sidebar surfaces below.
+Three surfaces: the editor half's own right-sidebar tab (the host kind
+`excalidraw`), DSH's native `conversation.view` slot (always registered when the
+`slots` service is present, so a stock DSH shows a **Design** view), and — when
+dsh-better-sidebar is installed — the file surfaces below.
 
 | What | API | Effect |
 | --- | --- | --- |
-| `Design` sidebar tab | `registerTab({ id: 'excalidraw', single: true, order: 42, … })` | the viewer for refreshed scenes |
 | `.excalidraw` files | `registerFileViewer({ exts: ['excalidraw'], fetchStrategy: 'fsRead', priority: 10 })` | clicking a scene file shows the diagram, not JSON |
 | tree glyph | `registerFileIcon({ exts: ['excalidraw'] })` | diagram icon in the explorer |
-| auto-open | `openTab({ type: 'excalidraw' }, { sessionId })` | fires when the host's `focus` pointer changes |
+| auto-open | `ctx.get('sidebarRight').openTab('excalidraw', { params: { slug } })` | fires when the host's `focus` pointer changes; only while that session is on screen |
 
 The sidebar block sits inside `ctx.inject(['betterSidebar'], …)`; a host without
 dsh-better-sidebar keeps the native conversation view and its watcher instead
 (auto-open activates the view rather than a tab). Nothing steals other viewers.
+
+## Host tab kinds
+
+A host kind carries **one implementation per band**, and the editor registers
+`excalidraw` itself (`src/editor/plugin.mjs`). better-sidebar mirrors every
+tab descriptor it is given into the host registry under `nativeKind ?? id`, in
+the same `extension` band — so the plugin hands it **no tab descriptor**: a
+second implementation on one kind is refused by the host
+(`sidebarRight: tab kind "excalidraw" is already registered (extension)`).
+better-sidebar keeps what only it offers, the `.excalidraw` file viewer and
+the tree icon.
 
 ## Data flow
 

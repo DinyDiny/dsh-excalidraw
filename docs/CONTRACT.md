@@ -161,23 +161,30 @@ on a canvas.
 
 ## 5. Client module (`client.js`)
 
-The client half mounts the same scene view on **two surfaces**:
+The client half mounts the plugin on **two surfaces**:
 
 1. **DSH's native slot** — when the client context serves `slots`,
    `ctx.get('slots').inject('conversation.view', () => ctx.get('slots').register({
    name: 'conversation.view', id: 'excalidraw', order: 42, label, inject: (sessionId)
    => ({ sessionId }) }, NativeDesignView))` puts an **Excalidraw** view beside Chat and
    Trajectory. This is what makes the plugin work on a stock DSH.
-2. **dsh-better-sidebar** — when that plugin is present, `registerTab` adds the
-   **Excalidraw** sidebar tab (with the file viewer and file icon).
+2. **DSH's native right sidebar** — the editor half (`src/editor/plugin.mjs`)
+   registers the host tab kind `excalidraw` itself, so the right sidebar
+   carries the real `@excalidraw/excalidraw` editor.
 
-Both surfaces share `useScene`, `SceneCanvas`, the export pipeline and the focus
-watcher; neither is required for the host half. The native registration is
-best-effort: a profile without `slots` simply keeps the better-sidebar path, and
-a browser-only retry covers a slot service that arrives after this plugin.
+dsh-better-sidebar adds what only it offers: the `.excalidraw` file viewer and
+the tree icon. It gets **no tab descriptor** — see the kind rule below.
 
-`dsh.client.immediately` is `true`: the tab must be in better-sidebar's registry
-before the sidebar mounts, so the client module cannot wait for an on-demand load.
+The conversation view and the file viewer share `useScene`, `SceneCanvas` and
+the export pipeline; the editor half shares none of them (it reads and writes
+the scene store itself). None of the surfaces is required for the host half.
+The native registration is best-effort: a profile without `slots` simply loses
+the conversation view, and a browser-only retry covers a slot service that
+arrives after this plugin.
+
+`dsh.client.immediately` is `true`: the file viewer must be in better-sidebar's
+registry before the sidebar mounts, so the client module cannot wait for an
+on-demand load.
 The bundle is ~102 KB (it inlines the renderer and the seven-entry font table); the
 module itself never fetches a font until a scene uses one.
 
@@ -200,12 +207,17 @@ window.__ModuleLoader__.load({
 - `id` must equal the package name.
 - No side effects outside `apply`. Everything registered inside `apply` returns a
   disposer (cordis `ctx.effect`), so HMR and disable work.
-- Primary mount: `ctx.betterSidebar.registerTab({ id: 'excalidraw', title, icon,
-  description, order, single: true, component })`.
-  `component` receives `{ scope }`; `scope.sessionId` and `scope.cwd` are used for
-  every request. Tab title/description come from the client locale service when
-  available, else the literals above.
-- **Three more things the same service gives us for free** (all in this release,
+- Primary mount: the editor half registers the host tab kind `excalidraw`
+  itself (`src/editor/plugin.mjs`: `ctx.sidebarRightTabs.register` plus the
+  `sidebar.right.pane.tab` seat), and the client half registers the native
+  `conversation.view` above.
+- **One implementation per host kind.** A kind holds one implementation per
+  band, and better-sidebar mirrors every tab descriptor it is given into the
+  host registry under `nativeKind ?? id`, in the same `extension` band. So the
+  plugin registers the kind ONCE and hands better-sidebar **no tab
+  descriptor**: a second implementation on `excalidraw` is refused by the host
+  with `sidebarRight: tab kind "excalidraw" is already registered (extension)`.
+- **Two more things the same service gives us for free** (all in this release,
   all optional when the service is absent):
   1. `registerFileViewer` for real `.excalidraw` files — `{ id:
      'excalidraw:file', exts: ['excalidraw'], priority: 10, fetchStrategy:
@@ -215,17 +227,23 @@ window.__ModuleLoader__.load({
      JSON. Never claim plain `.json` files otherwise.
   2. `registerFileIcon` for `exts: ['excalidraw']` (+ `names: []` unused) using the
      package icon, so the tree/crumbs show the diagram glyph.
-  3. no plugin-local settings: `autoOpen` and `pollIntervalMs` are **host** config
+  3. no plugin-local tab settings: `autoOpen` and `pollIntervalMs` are **host** config
      (§1), delivered through the focus handshake and `/rev`'s `pollMs`.
-- Without `betterSidebar` only the sidebar surface is absent: `ctx.inject` never
-  fires, so the file viewer, the file icon and the tab stay unregistered — the
-  native `conversation.view` above still works, and the native focus watcher is
-  installed instead of the tab one. Do not steal other viewers.
-- Auto-open is a better-sidebar feature: its watcher calls `openTab`. DSH has no
-  public API to switch a slot view — `uiConversation.binding().activate()` only
-  knows registered target builders (chat, trajectory, …), and a plugin view id is
-  not one — so on a stock DSH the Excalidraw tab is opened by clicking it. Exactly
-  one watcher runs per profile, and the host still records the focus pointer.
+- Without `betterSidebar` only the file surfaces are absent: `ctx.inject` never
+  fires, so the file viewer and the file icon stay unregistered — the editor tab
+  and the native `conversation.view` above still work. Do not steal other viewers.
+- Auto-open: with dsh-better-sidebar the watcher calls the host's own
+  `ctx.get('sidebarRight').openTab('excalidraw', { params: { slug } })` — the
+  editor page in the right sidebar, on the newest stored scene. The host opens a
+  page in the session **on screen**, so when the focus pointer names another
+  session the open is skipped (the pointer stays unconsumed and the watcher
+  tries again) instead of showing this session a scene it does not have — a
+  refresh in a background session therefore opens nothing. On a stock DSH the
+  watcher activates the registered conversation view instead: DSH has no public
+  API to switch a slot view —
+  `uiConversation.binding().activate()` only knows registered target builders
+  (chat, trajectory, …), and a plugin view id is not one. Exactly one watcher
+  runs per profile, and the host still records the focus pointer.
 - The `.excalidraw` file viewer relies on better-sidebar handing over the file
   content; better-sidebar refuses to read files above its own 5 MiB editable
   limit, so a scene that large opens with a load error even though the Excalidraw tab

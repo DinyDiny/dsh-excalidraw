@@ -113,8 +113,27 @@ function loadBundle({ dir = ROOT } = {}) {
 function makeCtx() {
   const effects = [];
   const registered = { tabs: [], viewers: [], icons: [] };
+  // Every descriptor better-sidebar is given, mirrored into the host registry
+  // the way its native surface does it (`nativeKind ?? id`, `extension` band),
+  // together with the host's refusal when the kind is already taken.
   const service = {
-    registerTab: (descriptor) => { registered.tabs.push(descriptor); return () => { registered.tabs = registered.tabs.filter((each) => each !== descriptor); }; },
+    registerTab: (descriptor) => {
+      registered.tabs.push(descriptor);
+      // better-sidebar's native surface mirrors EVERY tab descriptor into the
+      // host registry under `nativeKind ?? id`, in the `extension` band — and
+      // the host refuses a second implementation on one kind. The fake throws
+      // exactly like the host does, so handing a descriptor for a kind the
+      // plugin owns itself blows up here.
+      const dispose = sidebarRightTabs.register({
+        id: `dsh-better-sidebar:${descriptor.id}`,
+        kind: descriptor.nativeKind ?? descriptor.id,
+        priority: 'extension',
+      });
+      return () => {
+        registered.tabs = registered.tabs.filter((each) => each !== descriptor);
+        dispose();
+      };
+    },
     registerFileViewer: (descriptor) => { registered.viewers.push(descriptor); return () => { registered.viewers = registered.viewers.filter((each) => each !== descriptor); }; },
     registerFileIcon: (descriptor) => { registered.icons.push(descriptor); return () => { registered.icons = registered.icons.filter((each) => each !== descriptor); }; },
     openTab: () => {},
@@ -123,20 +142,34 @@ function makeCtx() {
   };
   // The right sidebar's two extension seats plus the locale service: enough for
   // the editor half to register its tab type, body and title.
-  const rightBar = { types: [], bodies: new Map(), titles: new Map(), slots: [] };
+  const rightBar = { types: [], bodies: new Map(), titles: new Map(), views: new Map(), slots: [] };
+  // DSH's registry holds ONE implementation per kind per band; a second
+  // `extension` on a kind throws (SidebarRightTabRegistry.register).
+  const kinds = new Map();
   const sidebarRightTabs = {
     register(definition) {
+      const band = definition.priority ?? 'extension';
+      const held = kinds.get(definition.kind);
+      if (held !== undefined && held.band === band) {
+        throw new Error(`sidebarRight: tab kind "${definition.kind}" is already registered (${band})`);
+      }
+      kinds.set(definition.kind, { band, definition });
       rightBar.types.push(definition);
-      return () => { rightBar.types = rightBar.types.filter((each) => each !== definition); };
+      return () => {
+        rightBar.types = rightBar.types.filter((each) => each !== definition);
+        if (kinds.get(definition.kind)?.definition === definition) kinds.delete(definition.kind);
+      };
     },
   };
   const slots = {
     inject(name, callback) { rightBar.slots.push(name); return callback(); },
     register(descriptor, component) {
       if (descriptor.name === 'sidebar.right.pane.tab') rightBar.bodies.set(descriptor.key, { descriptor, component });
+      else if (descriptor.name === 'conversation.view') rightBar.views.set(descriptor.name, { descriptor, component });
       else rightBar.titles.set(descriptor.key, { descriptor, component });
       return () => {
         if (descriptor.name === 'sidebar.right.pane.tab') rightBar.bodies.delete(descriptor.key);
+        else if (descriptor.name === 'conversation.view') rightBar.views.delete(descriptor.name);
         else rightBar.titles.delete(descriptor.key);
       };
     },
@@ -162,6 +195,7 @@ function makeCtx() {
       if (name === 'slots') return slots;
       if (name === 'locale') return locale;
       if (name === 'sidebarRightTabs') return sidebarRightTabs;
+      if (name === 'betterSidebar') return service;
       if (name === 'theme') return ctx.theme;
       return undefined;
     },
@@ -357,20 +391,16 @@ test('the editor tab keeps no separate background control', () => {
   assert.equal(backgroundField, undefined, 'the toolbar carries no background chooser');
 });
 
-test('apply registers exactly one tab, one viewer and one icon, then disposes them', () => {
+test('apply registers no better-sidebar tab, one viewer and one icon, then disposes them', () => {
   const { mod } = loadBundle();
   const plugin = mod.factory(() => makeReactStub());
   const ctx = makeCtx();
   plugin.apply(ctx);
   try {
-  assert.equal(ctx.registered.tabs.length, 1);
-  const tab = ctx.registered.tabs[0];
-  assert.equal(tab.id, 'excalidraw');
-  assert.equal(tab.single, true);
-  assert.equal(typeof tab.component, 'function');
-  // Both settings the old release exposed are host config now, so the tab
-  // declares no plugin-local toggles (round 7: they were dead switches).
-  assert.equal(tab.settings, undefined);
+  // No tab descriptor: the plugin owns the host tab kind itself (the editor
+  // half), and better-sidebar mirrors EVERY descriptor it is given into the
+  // host registry — a second implementation on one kind is refused there.
+  assert.equal(ctx.registered.tabs.length, 0);
 
   assert.equal(ctx.registered.viewers.length, 1);
   const viewer = ctx.registered.viewers[0];
@@ -400,13 +430,103 @@ test('apply survives a host without betterSidebar', () => {
   for (const disposer of ctx.effects) disposer();
 });
 
-test('the tab component renders its header copy through the React stub', () => {
+test('the plugin and better-sidebar never claim the same host tab kind', () => {
+  // The editor registers the host kind `excalidraw` itself
+  // (src/editor/plugin.mjs). better-sidebar's native surface mirrors EVERY
+  // tab descriptor it is given into the host registry, in the `extension`
+  // band — a second implementation on one kind is refused by the host with
+  // `sidebarRight: tab kind "excalidraw" is already registered (extension)`.
+  // So the plugin registers the kind ONCE and hands better-sidebar no
+  // descriptor to mirror.
   const { mod } = loadBundle();
   const plugin = mod.factory(() => makeReactStub());
   const ctx = makeCtx();
   plugin.apply(ctx);
-  const tab = ctx.registered.tabs[0];
-  const tree = tab.component({ ctx, store: {}, scope: { sessionId: 's1', cwd: '/work' }, tab: { id: 'excalidraw' }, visible: false });
+  try {
+    assert.equal(ctx.rightBar.types.length, 1, 'exactly one host tab type');
+    assert.equal(ctx.rightBar.types[0].id, 'dsh-excalidraw/editor');
+    assert.equal(ctx.rightBar.types[0].kind, 'excalidraw');
+    assert.equal(ctx.registered.tabs.length, 0, 'no descriptor for better-sidebar to mirror');
+  } finally {
+    for (const disposer of ctx.effects) disposer();
+  }
+});
+
+test('the harness reproduces the host refusal when a descriptor claims the editor kind', () => {
+  // The harness mirrors descriptors the way better-sidebar does, and the host
+  // registry refuses a second implementation on one kind in the host's own
+  // words. This is the failure the plugin used to cause:
+  // `sidebarRight: tab kind "excalidraw" is already registered (extension)`.
+  const { mod } = loadBundle();
+  const plugin = mod.factory(() => makeReactStub());
+  const ctx = makeCtx();
+  plugin.apply(ctx);
+  try {
+    assert.equal(ctx.rightBar.types[0].kind, 'excalidraw');
+    assert.throws(
+      () => ctx.get('betterSidebar').registerTab({ id: 'excalidraw', nativeKind: 'excalidraw', title: 'x', component: () => null }),
+      /sidebarRight: tab kind "excalidraw" is already registered \(extension\)/,
+    );
+    assert.equal(ctx.rightBar.types.length, 1, 'the host kept the editor type');
+    assert.equal(ctx.rightBar.types[0].id, 'dsh-excalidraw/editor');
+  } finally {
+    for (const disposer of ctx.effects) disposer();
+  }
+});
+
+test('the auto-open hands the editor page to the host right sidebar', async () => {
+  const { mod } = loadBundle();
+  const t = mod.factory(() => makeReactStub()).__test;
+  const opened = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => undefined },
+    text: async () => JSON.stringify({ items: [{ slug: 'older', updatedAt: 1 }, { slug: 'newer', updatedAt: 2 }] }),
+  });
+  try {
+    const ctx = {
+      get: (name) => {
+        if (name === 'sidebarRight') {
+          return { mounted: { getSnapshot: () => 'session-1' }, openTab: (kind, options) => opened.push([kind, options]) };
+        }
+        if (name === 'betterSidebar') return { hostRouteUrl: (path) => new URL(`http://127.0.0.1:3099/${path}`) };
+        return undefined;
+      },
+    };
+    assert.equal(await t.openEditorTab(ctx, 'session-1'), true);
+    // The newest stored scene is the one to show — the same rule the
+    // read-only view follows.
+    assert.deepEqual(opened, [['excalidraw', { params: { slug: 'newer' } }]]);
+    // A host without the right sidebar, and an unknown session: no open, no throw.
+    assert.equal(await t.openEditorTab({ get: () => undefined }, 'session-1'), false);
+    assert.equal(await t.openEditorTab(ctx, ''), false);
+    assert.equal(opened.length, 1);
+    // The host opens a page in the session ON SCREEN. When the focus pointer
+    // names another one, the open is skipped (the pointer stays unconsumed
+    // and the watcher tries again) instead of showing this session a scene it
+    // does not have.
+    const other = {
+      get: (name) => (name === 'sidebarRight'
+        ? { mounted: { getSnapshot: () => 'session-2' }, openTab: (kind, options) => opened.push([kind, options]) }
+        : undefined),
+    };
+    assert.equal(await t.openEditorTab(other, 'session-1'), false);
+    assert.equal(opened.length, 1);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('the conversation view renders its header copy through the React stub', () => {
+  const { mod } = loadBundle();
+  const plugin = mod.factory(() => makeReactStub());
+  const ctx = makeCtx();
+  plugin.apply(ctx);
+  const view = ctx.rightBar.views.get('conversation.view');
+  assert.ok(view !== undefined, 'the native conversation view registers');
+  const tree = view.component({ sessionId: 's1' });
   for (const disposer of ctx.effects) disposer();
   const text = collectText(tree);
   assert.ok(text.includes('Excalidraw'), `expected the title in ${JSON.stringify(text)}`);
@@ -796,7 +916,9 @@ test('apply never reads an undeclared service property (cordis inject guard, rou
   globalThis.window = { location: { origin: 'http://127.0.0.1:3099', pathname: '/' } };
   try {
     plugin.apply(ctx);
-    assert.equal(registry.tab?.id, 'excalidraw', 'the tab registered despite the strict ctx');
+    // No tab descriptor any more: the plugin owns the host tab kind itself, so
+    // better-sidebar gets nothing it could mirror into the same kind.
+    assert.equal(registry.tab, null, 'no tab descriptor despite the strict ctx');
     assert.ok(registry.viewer !== null && registry.icon !== null);
     const fontStyle = doc.styles.find((style) => (style.getAttribute ? style.getAttribute('data-dsh-excalidraw') : null) === 'fonts');
     assert.ok(fontStyle !== undefined, 'font registration must not touch undeclared services');
@@ -1108,4 +1230,3 @@ test('selection bounds drive zoom-to-selection (round 20)', () => {
   assert.equal(Math.round(rotated.maxX - rotated.minX), 20);
   assert.equal(Math.round(rotated.maxY - rotated.minY), 100);
 })
-
