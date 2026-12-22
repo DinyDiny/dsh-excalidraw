@@ -75,6 +75,99 @@
   flex: 0 0 auto;
 }
 
+/* ── scene tabs ────────────────────────────────────────────────────────
+ * One capsule per saved scene, read at a glance and directly clickable. When
+ * the sidebar is narrow the strip scrolls horizontally; the page actions to
+ * its right keep their place. No native select and no dropdown here.
+ */
+.dsh-exc-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 1px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-border-l2) transparent;
+}
+
+.dsh-exc-tabs::-webkit-scrollbar {
+  height: 4px;
+}
+
+.dsh-exc-tabs::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--dsw-alias-border-l2);
+}
+
+.dsh-exc-tab {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 168px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0.5px solid transparent;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dsh-exc-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-exc-tab.is-active {
+  background: var(--dsw-alias-bg-layer-2);
+  border-color: var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.dsh-exc-tab:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .dsh-exc-tab:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  .dsh-exc-tab.is-active:hover {
+    background: var(--dsw-alias-bg-layer-2);
+  }
+}
+
+/* The name of the workspace file a file-backed tab is editing. */
+.dsh-exc-filechip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 240px;
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 /* ── "DSH readable" switch ─────────────────────────────────────────────
  * A small pill switch in the toolbar's right cluster; it says whether the
  * plugin injects its system-prompt section for this canvas.
@@ -310,6 +403,15 @@
 }
 
 .dsh-exc-problem {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dsh-exc-problem-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dsh-exc-hint-error {
   color: var(--dsw-alias-state-error-primary);
 }
 

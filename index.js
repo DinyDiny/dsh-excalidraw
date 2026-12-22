@@ -286,6 +286,7 @@ export function apply(ctx, config) {
     [ROUTE_PATHS.rev]: routes.rev,
     [ROUTE_PATHS.refresh]: routes.refresh,
     [ROUTE_PATHS.prompt]: routes.prompt,
+    [ROUTE_PATHS.file]: routes.file,
   }
   for (const [path, handler] of Object.entries(routeHandlers)) {
     registerRoute({ kind: 'exact', path, handler }, `route ${path}`)
@@ -364,4 +365,3 @@ export function apply(ctx, config) {
     redactUrl(resolved.mcpUrl),
   )
 }
-

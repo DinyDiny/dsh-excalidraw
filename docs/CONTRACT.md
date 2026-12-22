@@ -25,7 +25,7 @@ Root: `<cwd>/<scenesDir>/`, created on demand.
 
 ```
 <cwd>/.dsh/excalidraw/
-  index.json                        # { revision, scenes: [...], focus?: {sessionId, at} }
+  index.json                        # { revision, scenes: [...], focus?: {sessionId, at, slug?} }
   architecture.excalidraw           # a real Excalidraw scene document (JSON bytes)
   architecture.meta.json            # { slug, name, sceneId, source, tool, updatedAt }
 ```
@@ -59,16 +59,32 @@ once. `index.json`'s `entry.file` records the actual name and `entry.fingerprint
   rebuilt from the clock on the next write rather than clamped into a freeze.
 - Scene reads must reject any path that escapes the scene root
   (`path.resolve` + prefix check, then `lstat`).
-- **Auto-open handshake.** When `autoOpen` is on and a refresh succeeds, the host
-  also writes `focus: { sessionId, at }` into `index.json` (`sessionId` = the
-  calling agent's session, `at` = the new revision). The client half watches
-  `focus` through `/excalidraw/api/rev` and calls
-  `ctx.betterSidebar.openTab({...}, { sessionId })` for that session when it sees
-  a focus it has not handled yet. No websocket: the pointer is just durable state.
+- **Auto-open handshake.** When `autoOpen` is on and a refresh/import succeeds —
+  or an agent calls `excalidraw_open` — the host writes
+  `focus: { sessionId, at, slug }` into `index.json` (`sessionId` = the calling
+  agent's session, `at` = the new revision, `slug` = the scene to show; older
+  pointers without a slug remain readable). The client half watches `focus`
+  through `/excalidraw/api/rev` and, on DSH 0.3+, calls
+  `ctx.sidebarRight.openTab('excalidraw', { params: { slug } })` when that
+  session is on screen; the editor's own tab body follows the same focus pointer
+  and navigation revision when it is already mounted. A legacy profile with
+  `dsh-better-sidebar` still calls its `openTab({ type: 'excalidraw' }, { sessionId })`.
+  No websocket: the pointer is just durable state.
+- **Opening a saved scene.** A fresh page tab shows the scene named in its
+  `navigation.params.slug` when it exists, otherwise the newest saved scene. Only
+  an empty workspace starts an unsaved draft (`architecture`), and that draft is
+  written on first edit. A missing or unreadable scene never replaces the canvas
+  with an empty document under the missing scene's name.
+- **Workspace `.excalidraw` files.** The editor tab type claims
+  `*.excalidraw` and `*.excalidraw.json` resources opened from the workspace
+  file tree. Such a resource tab shows that exact file (not a copy in the scene
+  store): loading reads it, the debounced autosave writes the Excalidraw JSON
+  back atomically with the ETag it last saw as `base`, and a mismatched base
+  answers 409 `conflict` instead of overwriting external work.
 
 ## 3. HTTP API (host half)
 
-Mounted under the plugin's route prefix `/excalidraw/api` (eleven exact routes, plus
+Mounted under the plugin's route prefix `/excalidraw/api` (the exact routes below, plus
 the `/excalidraw/fonts/`, `/excalidraw/fonts-extra/` and `/excalidraw/editor-assets/`
 prefixes). All responses are JSON with `cache-control: no-store`; all handlers are
 `try/catch`-ed and return a JSON error body (never an HTML stack trace).
@@ -82,22 +98,24 @@ if it cannot. Never default to `process.cwd()`.
 | `GET /excalidraw/api/health` | — | `{ ok, revision, scenes, mcp: { configured, url }, store }` |
 | `GET /excalidraw/api/scenes` | `session?` (`sessionId?` alias) | `{ revision, items: [{ slug, name, sceneId, elements, updatedAt }] }` |
 | `GET /excalidraw/api/scene` | `session?` (`sessionId?`), `slug` (default `architecture`) | the scene document verbatim, `etag: "<revision>-<slug>"`; `304` when `if-none-match` matches |
-| `GET /excalidraw/api/focus` | — | `{ focus: { sessionId, at } \| null }`: the newest auto-open pointer across **every workspace this host has mounted**, so a refresh in another workspace still opens the tab. `cache-control: no-store` |
+| `GET /excalidraw/api/focus` | — | `{ focus: { sessionId, at, slug? } \| null }`: the newest auto-open pointer across **every workspace this host has mounted**, so a refresh in another workspace still opens the tab. `cache-control: no-store` |
 | `GET /excalidraw/api/rev` | `session?` (`sessionId?`) | `{ revision, focus?, pollMs }`; `304` when `if-none-match` matches; must stay < 1 ms hot. Its ETag is `"rev-<revision>"` before a focus exists and `"rev-<revision>-<focus.at>"` after, so a focus write invalidates a cached poll. **Only what `/rev` itself issues matches** — `"rev-<revision>"` (no focus) or `"rev-<revision>-<focus.at>"`. The `rev-` namespace keeps a scene ETag (`"<revision>-<slug>"`) from ever aliasing it, numeric slug or not. `pollMs` is the host's `pollIntervalMs` (clamped 500–10000) and is the interval the client polls with |
-| `POST /excalidraw/api/save` | `{ session?, slug?, name?, scene }` | the editor's autosave: `{ ok: true, slug, file, name, sceneId, elements, updatedAt, revision }`. `scene` is a whole Excalidraw document (`elements` + `appState` + `files`); the body bound follows `maxSceneBytes` |
+| `POST /excalidraw/api/save` | `{ session?, slug?, name?, scene, create? }` | the editor's autosave: `{ ok: true, slug, file, name, sceneId, elements, updatedAt, revision }`. `scene` is a whole Excalidraw document (`elements` + `appState` + `files`); the body bound follows `maxSceneBytes`. With `create: true` the write is create-only: an existing slug answers 409 `conflict` and is never upserted (the editor uses this for New scene) |
 | `POST /excalidraw/api/delete` | `{ session?, slug }` | delete one scene: `{ ok: true, slug, revision, scenes }`. Removes the document, its meta sidecar, any exported `<slug>.svg` and the index entry, then bumps the revision. A missing scene is 400 `no-scene`; a malformed slug is 400 `bad-request` and never reaches the filesystem |
-| `POST /excalidraw/api/active` | `{ session?, slug, name? }` | the editor's report of the scene it is showing: `{ ok: true, active: { slug, name, at } }`. Held in host memory per session (`GET /excalidraw/api/active?session=…` reads it back); a restart loses it and the next mounted tab re-reports |
+| `POST /excalidraw/api/active` | `{ session?, slug?, name?, file?, fileSessionId? }` | the editor's report of what it is showing: `{ ok: true, active: { slug, name, at, file?, fileSessionId? } }`. A scene-library tab reports its `slug`; a file-backed tab reports the workspace `file`, the `fileSessionId` whose workspace resolves it, and a display `slug`/`name`. Held in host memory per session (`GET /excalidraw/api/active?session=…` reads it back); a restart loses it and the next visible tab re-reports |
 | `POST /excalidraw/api/diagnostic` | `{ session?, stage, detail }` | one appended line in `<scenesDir>/client-diagnostic.log` (OS temp when no session resolves); `{ ok: true, file }`. The browser half's only channel to the host log |
 | `POST /excalidraw/api/refresh` | `{ session?, sceneId?, slug?, name? }` | same as the tool result (§4); failures are `{ ok: false, error, message }` with the status from the table below |
 | `GET /excalidraw/api/prompt` | — | `{ enabled }`: whether the `dsh-excalidraw:canvas` system-prompt section is injected |
 | `POST /excalidraw/api/prompt` | `{ enabled: boolean }` | switch that section live and persist it in the row's config (best effort; a failed write is logged, the runtime value still applies); answers `{ enabled }` |
+| `GET /excalidraw/api/file` | `session?`, `path` (workspace-relative or absolute), optional `meta=1` | open a workspace `.excalidraw` / `.excalidraw.json` file: `{ ok, path, file, etag, updatedAt, size, scene }`; with `meta=1` the same metadata without `scene`. The path must stay inside the session workspace after symlink resolution; wrong suffix, invalid JSON and non-scene documents are 400 `bad-request`, missing files 400 `no-scene`, oversize 413 |
+| `POST /excalidraw/api/file` | `{ session?, path, base, scene }` | autosave a file-backed tab back to the same file: `{ ok, path, file, etag, updatedAt, size }`. `base` is required and must equal the current file's ETag; otherwise 409 `conflict` and nothing is written. Writes are atomic (same-directory temp + rename) |
 
 Error bodies: `{ "error": "<code>", "message": "<human text>" }` with codes
 `no-session`, `no-scene`, `bad-request`, `mcp-unconfigured`, `mcp-error`,
-`scene-too-large`, `internal`, `forbidden`, and `aborted` (a cancelled refresh, status 400). An `internal` failure answers
+`scene-too-large`, `conflict`, `internal`, `forbidden`, and `aborted` (a cancelled refresh, status 400). An `internal` failure answers
 `internal error` and keeps its detail (which may contain an absolute path) in the
 log only; a `no-scene` message never names the store root. Status: 400 for the first three,
-502 for MCP failures, 413 for size, 500 for internal, **403 `forbidden`** when
+502 for MCP failures, 409 for a stale file save, 413 for size, 500 for internal, **403 `forbidden`** when
 `ctx.connection.requestRejection` refuses the request (browser-trust fence), and
 **405 `bad-request`** for a wrong method on an existing path.
 
@@ -141,7 +159,10 @@ tab. Failures return `{ ok: false, error, message }`, never throw.
 Returns `{ ok: true, slug, name, file, active, revision, elements, kinds, summary, truncated }`.
 `active` is `true` only when the editor tab reported this slug through
 `POST /excalidraw/api/active`; otherwise the newest stored scene is used and
-`active` is `false`, so the model can say it is looking at a fallback.
+`active` is `false`, so the model can say it is looking at a fallback. A
+reported workspace `file` (a file-backed tab) is read directly and returned with
+`active: true` and its path as `file`; an explicit `slug` argument still reads
+that stored scene and answers `active: false`.
 `summary` lists up to 80 live elements as `{ type, text?, x, y, width, height }`
 and `kinds` counts them per Excalidraw type. A prompt section
 (`dsh-excalidraw:canvas`, order 90) tells the model to call this tool before
@@ -160,6 +181,18 @@ pure renderer as the client (`src/renderer.mjs`) and is bounded by
 on a canvas.
 
 ## 5. Client module (`client.js`)
+
+On DSH 0.3+ the right-sidebar editor is registered through `ctx.sidebarRightTabs`
+(`id: 'dsh-excalidraw/editor'`, `kind: 'excalidraw'`, `patterns: ['*.excalidraw',
+'*.excalidraw.json']`) plus the keyed `sidebar.right.pane.tab` and
+`sidebar.right.pane.tab.title` slots from `src/editor/plugin.mjs`. A page tab
+shows the workspace's saved scenes as a horizontal tab strip in its toolbar
+(not a `<select>`), opens the newest scene by default, and follows
+`navigation.params.slug` and new focus pointers on an already-mounted tab. A
+resource tab whose navigation address is `dsh-resource://file/...` is the
+file-backed editor for that exact workspace file. The focus watcher calls
+`ctx.sidebarRight.openTab('excalidraw', { params: { slug } })` for the on-screen
+session. The two legacy surfaces below remain as fallbacks.
 
 The client half mounts the same scene view on **two surfaces**:
 
@@ -182,10 +215,11 @@ The bundle is ~102 KB (it inlines the renderer and the seven-entry font table); 
 module itself never fetches a font until a scene uses one.
 
 Module dependencies (`dsh.client.inject`): **only `@deepseek-ai/dsh-client-locale`**
-(the plugin registers its copy through `ctx.locale`). `dsh-better-sidebar` is
-consumed as a *service* (`ctx.inject(['betterSidebar'])`), not as a module, and the
-plugin uses no slot registry — an unused module dependency here would block
-activation in any profile that does not install it (review round 10).
+(the plugin registers its copy through `ctx.locale`). The DSH 0.3+ right-sidebar
+editor consumes the host services `slots`, `locale` and `sidebarRightTabs`
+(declared in the bundle's `inject`); `dsh-better-sidebar` is consumed only as an
+optional *service* (`ctx.inject(['betterSidebar'])`), never as a module
+dependency, so profiles without it still activate the native surfaces.
 
 Built artifact; source is `src/client.mjs` (+ `src/renderer.mjs`) and
 `scripts/build-client.mjs` produces the loader wrapper:
@@ -221,11 +255,12 @@ window.__ModuleLoader__.load({
   fires, so the file viewer, the file icon and the tab stay unregistered — the
   native `conversation.view` above still works, and the native focus watcher is
   installed instead of the tab one. Do not steal other viewers.
-- Auto-open is a better-sidebar feature: its watcher calls `openTab`. DSH has no
-  public API to switch a slot view — `uiConversation.binding().activate()` only
-  knows registered target builders (chat, trajectory, …), and a plugin view id is
-  not one — so on a stock DSH the Excalidraw tab is opened by clicking it. Exactly
-  one watcher runs per profile, and the host still records the focus pointer.
+- Auto-open: on DSH 0.3+ the watcher calls
+  `ctx.sidebarRight.openTab('excalidraw', { params: { slug } })` for the on-screen
+  session (with `dsh-better-sidebar` it still calls that service's `openTab`). On
+  an older stock DSH without either controller there is no public API to switch
+  a `conversation.view`, so the Excalidraw view there is opened by clicking it.
+  Exactly one watcher runs per profile, and the host still records the focus pointer.
 - The `.excalidraw` file viewer relies on better-sidebar handing over the file
   content; better-sidebar refuses to read files above its own 5 MiB editable
   limit, so a scene that large opens with a load error even though the Excalidraw tab

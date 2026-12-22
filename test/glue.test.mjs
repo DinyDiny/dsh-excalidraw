@@ -199,9 +199,9 @@ test('the plugin exports its cordis identity, Config schema and apply', () => {
   ])
 })
 
-test('apply registers twelve exact routes, the two asset prefixes and five tools', async (t) => {
+test('apply registers thirteen exact routes, the two asset prefixes and five tools', async (t) => {
   const { state } = await mount(t)
-  assert.equal(state.routes.length, 14)
+  assert.equal(state.routes.length, 15)
   const prefixes = state.routes.filter((route) => route.kind === 'prefix').map((route) => route.path).sort()
   assert.deepEqual(prefixes, ['/excalidraw/editor-assets', '/excalidraw/fonts'])
   for (const path of prefixes) {
@@ -212,7 +212,7 @@ test('apply registers twelve exact routes, the two asset prefixes and five tools
     state.routes.filter((route) => route.kind === 'exact').map((route) => route.path).sort(),
     Object.values(ROUTE_PATHS).sort(),
   )
-  assert.equal(new Set(state.routes.map((route) => route.path)).size, 14)
+  assert.equal(new Set(state.routes.map((route) => route.path)).size, 15)
   for (const route of state.routes.filter((entry) => entry.kind === 'exact')) {
     assert.equal(route.kind, 'exact')
     assert.equal(typeof route.handler, 'function')
@@ -258,7 +258,7 @@ test('every object node in a tool schema states additionalProperties as a boolea
 
 test('disposing every effect empties the registries', async (t) => {
   const { state } = await mount(t)
-  assert.equal(state.routes.length, 14)
+  assert.equal(state.routes.length, 15)
   assert.equal(state.tools.length, 5)
   for (const disposer of state.disposers.reverse()) disposer()
   assert.deepEqual(state.routes, [])
@@ -495,6 +495,42 @@ test('the editor reports its scene and excalidraw_current answers from that repo
   assert.equal(other.slug, 'newer')
   assert.equal(other.active, false)
   assert.equal(other.kinds.text, 1)
+
+  // A file-backed editor tab reports the workspace file it is showing; the
+  // tool reads that file (not the last stored scene) and calls it active.
+  await mkdir(join(cwd, 'diagrams'), { recursive: true })
+  const liveFile = join(cwd, 'diagrams', 'live.excalidraw')
+  await writeFile(liveFile, JSON.stringify({
+    ...DOCUMENT,
+    elements: [
+      { id: 'e1', type: 'ellipse', x: 0, y: 0, width: 20, height: 10 },
+      { id: 't2', type: 'text', x: 5, y: 5, width: 40, height: 20, text: 'live' },
+    ],
+  }))
+  const external = await call(state, ROUTE_PATHS.active, {
+    url: `${ROUTE_PATHS.active}?session=session-1`,
+    method: 'POST',
+    body: { session: 'session-1', file: liveFile, name: 'live.excalidraw', fileSessionId: 'session-1' },
+  })
+  assert.equal(external.statusCode, 200, external.body)
+  assert.equal(json(external).active.file, liveFile)
+  assert.equal(json(external).active.fileSessionId, 'session-1')
+  const fromFile = await tool.execute({}, { signal: { throwIfAborted() {} } })
+  assert.equal(fromFile.ok, true, JSON.stringify(fromFile))
+  assert.equal(fromFile.active, true)
+  assert.equal(fromFile.name, 'live.excalidraw')
+  assert.equal(fromFile.elements, 2)
+  assert.deepEqual(fromFile.kinds, { ellipse: 1, text: 1 })
+  // An explicit slug ignores the active file and reads the stored scene.
+  const explicit = await tool.execute({ slug: 'first' }, { signal: { throwIfAborted() {} } })
+  assert.equal(explicit.active, false)
+  assert.equal(explicit.slug, 'first')
+  // If the reported workspace file disappears, the tool must not pass off an
+  // unrelated stored scene as the active one.
+  await rm(liveFile, { force: true })
+  const gone = await tool.execute({}, { signal: { throwIfAborted() {} } })
+  assert.equal(gone.ok, false)
+  assert.equal(gone.error, 'no-scene')
 })
 
 test('scenes/scene/rev expose a seeded scene with ETag and 304', async (t) => {
@@ -1138,7 +1174,7 @@ test('a second mount of the same plugin warns instead of failing the web boot (r
   // the first registration (the guard returns a no-op disposer).
   plugin.apply(ctx, {})
   const warnings = state.logs.filter(([level, args]) => level === 'warn' && String(args[0]).includes('already mounted'))
-  assert.equal(warnings.length, 14, 'one warning per duplicate route')
+  assert.equal(warnings.length, 15, 'one warning per duplicate route')
 })
 
 
@@ -1238,3 +1274,158 @@ test('excalidraw_import reads a workspace file and refuses bad input (round 21)'
   assert.equal((await limitedImport.execute({ path: 'huge.excalidraw' }, {})).error, 'scene-too-large')
 })
 
+test('auto-open focus pointers carry the slug of the scene they ask the editor to show', async (t) => {
+  const { state } = await mount(t)
+  const importTool = toolOf(state, 'excalidraw_import')
+  const imported = await importTool.execute({ scene: DOCUMENT, name: 'Board one' }, { signal: { throwIfAborted() {} } })
+  assert.equal(imported.ok, true, JSON.stringify(imported))
+  assert.equal(imported.slug, 'board-one')
+  let rev = await call(state, ROUTE_PATHS.rev)
+  assert.equal(json(rev).focus.slug, 'board-one', '/rev carries the requested scene')
+  assert.equal(json(rev).focus.sessionId, 'session-1')
+
+  const openTool = toolOf(state, 'excalidraw_open')
+  const opened = await openTool.execute({ slug: 'board-one' }, { signal: { throwIfAborted() {} } })
+  assert.equal(opened.ok, true, JSON.stringify(opened))
+  rev = await call(state, ROUTE_PATHS.rev)
+  assert.equal(json(rev).focus.slug, 'board-one')
+  const newest = await call(state, ROUTE_PATHS.focus)
+  assert.equal(json(newest).focus.slug, 'board-one')
+})
+
+test('workspace .excalidraw files open, autosave with an ETag base and refuse escapes or clobbering', async (t) => {
+  const { state, cwd } = await mount(t)
+  const dir = join(cwd, 'diagrams')
+  await mkdir(dir, { recursive: true })
+  const relativeFile = 'diagrams/backup.excalidraw'
+  const absoluteFile = join(dir, 'backup.excalidraw')
+  const scene = { type: 'excalidraw', version: 2, elements: [{ id: 'f1', type: 'rectangle', x: 0, y: 0, width: 10, height: 10 }], appState: {}, files: {} }
+  await writeFile(absoluteFile, JSON.stringify(scene, null, 2))
+  const fileUrl = (path, extra = '') => `${ROUTE_PATHS.file}?path=${encodeURIComponent(path)}${extra}`
+
+  const opened = await call(state, ROUTE_PATHS.file, { url: fileUrl(relativeFile) })
+  assert.equal(opened.statusCode, 200, opened.body)
+  const first = json(opened)
+  assert.equal(first.file, 'backup.excalidraw')
+  assert.equal(first.scene.elements.length, 1)
+  assert.match(first.etag, /^"file-[0-9a-f]+-\d+"$/)
+
+  // The metadata poll is the same shape without the scene document.
+  const meta = await call(state, ROUTE_PATHS.file, { url: fileUrl(relativeFile, '&meta=1') })
+  assert.equal(meta.statusCode, 200)
+  assert.equal(json(meta).etag, first.etag)
+  assert.equal(json(meta).scene, undefined)
+
+  // A save based on the opened ETag writes the same file atomically; the
+  // absolute spelling a dsh-resource:// address carries resolves to the same file.
+  const next = { ...scene, elements: [...scene.elements, { id: 'f2', type: 'ellipse', x: 1, y: 1, width: 5, height: 5 }] }
+  const saved = await call(state, ROUTE_PATHS.file, { method: 'POST', body: { session: 'session-1', path: absoluteFile, base: first.etag, scene: next } })
+  assert.equal(saved.statusCode, 200, saved.body)
+  const afterSave = json(saved)
+  assert.notEqual(afterSave.etag, first.etag)
+  assert.equal(JSON.parse(await readFile(absoluteFile, 'utf8')).elements.length, 2)
+  const reread = await call(state, ROUTE_PATHS.file, { url: fileUrl(relativeFile) })
+  assert.equal(json(reread).etag, afterSave.etag)
+
+  // A stale base answers 409 conflict and leaves the newer bytes untouched.
+  const stale = await call(state, ROUTE_PATHS.file, { method: 'POST', body: { path: relativeFile, base: first.etag, scene: { ...scene, elements: [] } } })
+  assert.equal(stale.statusCode, 409)
+  assert.equal(json(stale).error, 'conflict')
+  assert.equal(JSON.parse(await readFile(absoluteFile, 'utf8')).elements.length, 2)
+  // A save must carry a base at all.
+  const noBase = await call(state, ROUTE_PATHS.file, { method: 'POST', body: { path: relativeFile, scene: next } })
+  assert.equal(noBase.statusCode, 400)
+  assert.equal(json(noBase).error, 'bad-request')
+
+  // Path fencing: an absolute file outside the workspace is refused, and so
+  // is a relative traversal. A non-scene suffix and malformed JSON are refused.
+  const outside = join(tmpdir(), `dsh-excalidraw-outside-${process.pid}-${Date.now()}.excalidraw`)
+  await writeFile(outside, JSON.stringify(scene))
+  t.after(() => rm(outside, { force: true }))
+  const escaped = await call(state, ROUTE_PATHS.file, { url: fileUrl(outside) })
+  assert.equal(escaped.statusCode, 400)
+  assert.equal(json(escaped).error, 'bad-request')
+  const traversal = await call(state, ROUTE_PATHS.file, { url: fileUrl('../../outside.excalidraw') })
+  assert.equal(traversal.statusCode, 400)
+  assert.equal(json(traversal).error, 'bad-request')
+  const wrongSuffix = await call(state, ROUTE_PATHS.file, { url: fileUrl('diagrams/backup.json') })
+  assert.equal(wrongSuffix.statusCode, 400)
+  await writeFile(join(dir, 'broken.excalidraw'), '{not json')
+  const broken = await call(state, ROUTE_PATHS.file, { url: fileUrl('diagrams/broken.excalidraw') })
+  assert.equal(broken.statusCode, 400)
+  assert.equal(json(broken).error, 'bad-request')
+  const missing = await call(state, ROUTE_PATHS.file, { url: fileUrl('diagrams/nope.excalidraw') })
+  assert.equal(missing.statusCode, 400)
+  assert.equal(json(missing).error, 'no-scene')
+  const wrongMethod = await call(state, ROUTE_PATHS.file, { method: 'DELETE', url: fileUrl(relativeFile) })
+  assert.equal(wrongMethod.statusCode, 405)
+})
+
+test('the file route honours maxSceneBytes on read and save', async (t) => {
+  const { state, cwd } = await mount(t, { config: { maxSceneBytes: 1024 } })
+  await writeFile(join(cwd, 'huge.excalidraw'), 'x'.repeat(2048))
+  const read = await call(state, ROUTE_PATHS.file, { url: `${ROUTE_PATHS.file}?path=huge.excalidraw` })
+  assert.equal(read.statusCode, 413)
+  assert.equal(json(read).error, 'scene-too-large')
+  const small = join(cwd, 'small.excalidraw')
+  const scene = { type: 'excalidraw', version: 2, elements: [], appState: {}, files: {} }
+  await writeFile(small, JSON.stringify(scene))
+  const opened = json(await call(state, ROUTE_PATHS.file, { url: `${ROUTE_PATHS.file}?path=small.excalidraw` }))
+  const tooBig = { ...scene, elements: [{ id: 'blob', type: 'text', text: 'y'.repeat(3000) }] }
+  const saved = await call(state, ROUTE_PATHS.file, { method: 'POST', body: { path: 'small.excalidraw', base: opened.etag, scene: tooBig } })
+  assert.equal(saved.statusCode, 413)
+  assert.equal(json(saved).error, 'scene-too-large')
+  assert.equal(JSON.parse(await readFile(small, 'utf8')).elements.length, 0)
+})
+
+test('creating a scene with create:true is atomic: an existing slug answers 409 and stays untouched', async (t) => {
+  const { state, cwd } = await mount(t)
+  const store = createStore({ root: join(cwd, '.dsh/excalidraw'), watch: false })
+  await store.writeScene({ slug: 'architecture', name: 'Architecture', document: DOCUMENT })
+  store.close()
+
+  const collision = await call(state, ROUTE_PATHS.save, {
+    url: `${ROUTE_PATHS.save}?session=session-1`,
+    method: 'POST',
+    body: { session: 'session-1', slug: 'architecture', name: 'architecture', create: true, scene: { type: 'excalidraw', elements: [], appState: {}, files: {} } },
+  })
+  assert.equal(collision.statusCode, 409)
+  assert.equal(json(collision).error, 'conflict')
+  assert.equal(JSON.parse(await readFile(join(cwd, '.dsh/excalidraw/architecture.excalidraw'), 'utf8')).elements.length, 1, 'the existing scene is untouched')
+
+  const created = await call(state, ROUTE_PATHS.save, {
+    url: `${ROUTE_PATHS.save}?session=session-1`,
+    method: 'POST',
+    body: { session: 'session-1', slug: 'architecture-2', name: 'architecture', create: true, scene: { type: 'excalidraw', elements: [], appState: {}, files: {} } },
+  })
+  assert.equal(created.statusCode, 200, created.body)
+  assert.equal(json(created).slug, 'architecture-2')
+
+  // A legacy-named scene (`<slug>.excalidraw.json`) also owns the slug: a
+  // create must not shadow it with a new empty `<slug>.excalidraw`.
+  await writeFile(join(cwd, '.dsh/excalidraw/legacy.excalidraw.json'), JSON.stringify(DOCUMENT))
+  const legacyCollision = await call(state, ROUTE_PATHS.save, {
+    url: `${ROUTE_PATHS.save}?session=session-1`,
+    method: 'POST',
+    body: { session: 'session-1', slug: 'legacy', name: 'legacy', create: true, scene: { type: 'excalidraw', elements: [], appState: {}, files: {} } },
+  })
+  assert.equal(legacyCollision.statusCode, 409)
+  assert.equal(JSON.parse(await readFile(join(cwd, '.dsh/excalidraw/legacy.excalidraw.json'), 'utf8')).elements.length, 1)
+})
+
+test('two concurrent saves of one file with the same base cannot both win', async (t) => {
+  const { state, cwd } = await mount(t)
+  const path = join(cwd, 'race.excalidraw')
+  const scene = { type: 'excalidraw', version: 2, elements: [{ id: 'base', type: 'rectangle' }], appState: {}, files: {} }
+  await writeFile(path, JSON.stringify(scene))
+  const opened = json(await call(state, ROUTE_PATHS.file, { url: `${ROUTE_PATHS.file}?path=${encodeURIComponent('race.excalidraw')}` }))
+  const attempt = (id) => call(state, ROUTE_PATHS.file, {
+    method: 'POST',
+    body: { session: 'session-1', path: 'race.excalidraw', base: opened.etag, scene: { ...scene, elements: [{ id, type: 'ellipse' }] } },
+  })
+  const [first, second] = await Promise.all([attempt('winner-a'), attempt('winner-b')])
+  assert.deepEqual([first.statusCode, second.statusCode].sort(), [200, 409], `${first.body} | ${second.body}`)
+  const onDisk = JSON.parse(await readFile(path, 'utf8'))
+  const winner = first.statusCode === 200 ? 'winner-a' : 'winner-b'
+  assert.deepEqual(onDisk.elements.map((element) => element.id), [winner], 'exactly one save won and the file matches it')
+})
