@@ -45,6 +45,8 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # a local cl
 ## What you get
 
 - **The real editor, not a viewer.** The sidebar tab mounts `@excalidraw/excalidraw`: every tool, shape, arrow binding, text, frame, image and export option.
+- **Saved scenes are tabs.** Every scene in the workspace sits in a horizontal tab strip at the top of the editor — click one to open it, `+` to create another. A fresh tab opens the newest saved scene (or the one an agent asked for), never an empty scene under another file's name.
+- **Open saved files from the file tree.** Click any `.excalidraw` file in DSH's workspace files and it opens in this editor. Edits autosave back to that same file; if it changes on disk meanwhile, a banner offers to reload instead of overwriting it.
 - **Scenes are ordinary files.** `<workspace>/.dsh/excalidraw/<slug>.excalidraw` is plain Excalidraw JSON — diff it, commit it, open it in the Excalidraw app, or let the agent read it.
 - **Live in both directions.** Edits autosave atomically under a monotonic revision; write the file from anywhere and the open canvas adopts it, offering to keep unsaved strokes instead of discarding them.
 - **A read-only view that costs nothing.** The **Excalidraw** view next to Chat/Trajectory renders the same scenes as SVG with no editor bundle, so a stock DSH always has something to look at.
@@ -59,6 +61,7 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # a local cl
 | Ask about the diagram | Just ask. The agent reads the scene the tab is showing (`excalidraw_current`), or the newest one. |
 | Change the diagram | Ask for the change, or edit it in the tab — both write the same file. |
 | Bring in an existing scene | `excalidraw_import` with a workspace path (`.excalidraw` / `.json`) or an inline JSON document. No account needed. |
+| Open an existing file | Click the `.excalidraw` file in the Files sidebar, or use `excalidraw_open` with its stored slug. |
 | Publish it | `excalidraw_export` writes `<slug>.svg` next to the scene; the tab's SVG/PNG buttons do the same. |
 | Pull from Excalidraw+ | Optional: `excalidraw_refresh` with a token in `mcpToken`, `EXCALIDRAW_MCP_TOKEN`, or the profile's Excalidraw MCP row. |
 

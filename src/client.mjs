@@ -1740,6 +1740,28 @@ export function createPlugin(React) {
   }
 
   /**
+   * DSH 0.3+: open (or navigate) the Excalidraw page in the on-screen Session
+   * through the right-sidebar controller. Returns `undefined` when this host
+   * has no such controller (an older native DSH), so the caller can fall back
+   * to the conversation view; `false` when the focus belongs to a Session that
+   * is not on screen, leaving the pointer unconsumed until the user switches.
+   */
+  function openRightbarPage(ctx, focus) {
+    try {
+      const rightbar = typeof ctx.get === 'function' ? ctx.get('sidebarRight') : undefined;
+      if (rightbar === undefined || typeof rightbar.openTab !== 'function' || typeof rightbar.mounted?.getSnapshot !== 'function') {
+        return undefined;
+      }
+      if (rightbar.mounted.getSnapshot() !== focus.sessionId) return false;
+      const slug = typeof focus.slug === 'string' && focus.slug !== '' ? focus.slug : undefined;
+      rightbar.openTab(TAB_TYPE, slug === undefined ? undefined : { params: { slug } });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Poll the durable focus pointer. `mode: 'tab'` opens the better-sidebar tab;
    * `mode: 'native'` activates the conversation view (stock DSH). Exactly one
    * watcher is installed per profile, so a refresh never opens two surfaces.
@@ -1765,8 +1787,12 @@ export function createPlugin(React) {
             service.openTab({ type: TAB_TYPE, title: t('title') }, { sessionId: focus.sessionId });
             opened = true;
           } else if (options.mode === 'native') {
-            // Stock DSH: activate the registered conversation view instead.
-            opened = activateNativeView(ctx, focus.sessionId);
+            // DSH 0.3+: the right-sidebar controller opens the Excalidraw page
+            // in the on-screen Session, carrying the slug the focus names.
+            const viaRightbar = openRightbarPage(ctx, focus);
+            // Stock DSH without the right-sidebar controller: activate the
+            // registered conversation view instead.
+            opened = viaRightbar !== undefined ? viaRightbar : activateNativeView(ctx, focus.sessionId);
           }
         } catch {
           opened = false;
@@ -1809,7 +1835,7 @@ export function createPlugin(React) {
     __test: {
       parseScene, formatClock, createApi, createTranslate, pickSceneSlug, followTarget, renderSafely,
       withStyle, withMetadata, injectIntoRoot, rootTagEnd, base64Of, embeddedFontCss, exportFonts, fontCharacters,
-      fetchExtraFonts, activateNativeView, nativeViewRequestAction, settleViewRequest,
+      fetchExtraFonts, activateNativeView, openRightbarPage, nativeViewRequestAction, settleViewRequest,
       wheelZoomFactor, wheelIntent, zoomAt, panBy, screenToScene, sceneToScreen,
       marqueeRect, fitScaleFor, geometryScreenBox, selectionBounds,
       fontNotice, exportArtifacts, injectFontFaces, fontFaceRule, pngInput,

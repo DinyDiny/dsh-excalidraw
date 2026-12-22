@@ -43,6 +43,8 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # 本地 clo
 ## 你会得到什么
 
 - **真编辑器，不是查看器。** 侧边栏 tab 挂载的就是 `@excalidraw/excalidraw`：全部工具、图形、箭头绑定、文本、frame、图片和导出选项。
+- **已保存的场景是标签页。** 工作区里的每个场景都是编辑器顶部的一枚横向标签，点一下即可打开，`+` 新建。新开编辑器会直接载入最新的已保存场景（或智能体指定的那个），不会再出现「名字是别的文件、画布却是空白」的幽灵场景。
+- **从文件树打开已保存的文件。** 在 DSH 的工作区文件面板里点击任意 `.excalidraw` 文件，就会用这个编辑器打开；编辑自动写回同一个文件，外部改动则弹出重新载入提示，绝不悄悄覆盖。
 - **场景就是普通文件。** `<workspace>/.dsh/excalidraw/<slug>.excalidraw` 是标准 Excalidraw JSON —— 可以 diff、提交、用 Excalidraw 打开，智能体也直接读。
 - **双向实时。** 编辑防抖后原子写入、版本号单调递增；反过来你从任何地方改文件，打开的画布会自动采纳，并询问是否保留尚未保存的笔画。
 - **零成本的只读视图。** 对话视图里的 **Excalidraw** 用同一个纯 SVG 渲染器，不加载编辑器 bundle，原生 DSH 也能看。
@@ -57,6 +59,7 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # 本地 clo
 | 问这张图 | 直接问。智能体读的是编辑器当前显示的场景（`excalidraw_current`），没有就取最新的一张。 |
 | 改这张图 | 让它改，或自己在 tab 里改 —— 写的是同一个文件。 |
 | 导入现成的图 | `excalidraw_import` 给工作区里的 `.excalidraw` / `.json` 路径，或直接给 JSON 文档。不需要账号。 |
+| 打开已保存的文件 | 在左侧文件面板点击 `.excalidraw` 文件，或用 `excalidraw_open` 指定场景 slug。 |
 | 发布这张图 | `excalidraw_export` 在场景旁写 `<slug>.svg`；tab 里的 SVG/PNG 按钮等价。 |
 | 从 Excalidraw+ 拉取 | 可选：`excalidraw_refresh`，token 放在 `mcpToken`、`EXCALIDRAW_MCP_TOKEN`，或 profile 里已有的 Excalidraw MCP 行。 |
 

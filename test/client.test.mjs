@@ -220,6 +220,12 @@ test('apply registers the right-sidebar Excalidraw editor tab', () => {
     assert.equal(type.kind, 'excalidraw');
     assert.equal(type.keepMounted, true);
     assert.equal(typeof type.title, 'function');
+    // Saved files from the workspace file tree open in this editor, under the
+    // file's own name. The generic document preview is the loser in ranking.
+    assert.deepEqual(type.patterns, ['*.excalidraw', '*.excalidraw.json']);
+    const address = 'dsh-resource://file/session/s1/C%3A/work/diagrams/flow-01.excalidraw';
+    assert.equal(type.title(address), 'flow-01.excalidraw');
+    assert.equal(type.title('sidebar://excalidraw'), 'Excalidraw');
     assert.equal(type.guide.length, 1);
     assert.equal(type.guide[0].id, 'board');
     const body = ctx.rightBar.bodies.get('dsh-excalidraw/editor');
@@ -242,19 +248,23 @@ test('the editor body renders its toolbar without a DOM or the Excalidraw bundle
   const ctx = makeCtx();
   plugin.apply(ctx);
   const body = ctx.rightBar.bodies.get('dsh-excalidraw/editor').component;
-  const tree = body({
+  const outer = body({
     sessionId: 'session-1',
     t: (key) => key,
     useTabInfo: () => ({ tab: { title: 'Excalidraw' } }),
   });
+  const tree = typeof outer.type === 'function' ? outer.type(outer.props) : outer;
   assert.equal(tree.type, 'div');
   assert.equal(tree.props.className, 'dsh-exc-root');
   // The native select popups follow the app's colour scheme, not the platform's.
   assert.equal(tree.props['data-app-theme'], 'light');
   // The bundle is absent in Node, so the canvas area reports that instead of
   // throwing: the tab must degrade, never blank the slot.
-  const canvas = tree.children.find((child) => child !== null && child.props?.className === 'dsh-exc-hint');
-  assert.ok(canvas !== undefined);
+  const surface = tree.children.find((child) => child !== null && typeof child.type === 'function' && child.props?.library === null);
+  assert.ok(surface !== undefined, 'the canvas surface element is present');
+  const canvas = surface.type(surface.props);
+  assert.equal(canvas.props.className, 'dsh-exc-hint');
+  assert.ok(String(canvas.children).includes('editor.unavailable'));
   // The toolbar carries the editor language chooser (a field wrapping a select).
   const bar = tree.children.find((child) => child !== null && child.props?.className === 'dsh-exc-bar');
   assert.ok(bar !== undefined);
@@ -330,7 +340,8 @@ test('the editor toolbar carries the "DSH readable" switch', () => {
   const ctx = makeCtx();
   plugin.apply(ctx);
   const body = ctx.rightBar.bodies.get('dsh-excalidraw/editor').component;
-  const tree = body({ sessionId: 'session-1', t: (key) => key, useTabInfo: () => ({ tab: { title: 'Excalidraw' } }) });
+  const outer = body({ sessionId: 'session-1', t: (key) => key, useTabInfo: () => ({ tab: { title: 'Excalidraw' } }) });
+  const tree = typeof outer.type === 'function' ? outer.type(outer.props) : outer;
   const bar = tree.children.find((child) => child !== null && child.props?.className === 'dsh-exc-bar');
   const toggle = bar.children.flat().find((child) => child !== null && child.props?.className === 'dsh-exc-switch');
   assert.ok(toggle !== undefined, 'the toolbar carries the prompt switch');
@@ -349,7 +360,8 @@ test('the editor tab keeps no separate background control', () => {
   const ctx = makeCtx();
   plugin.apply(ctx);
   const body = ctx.rightBar.bodies.get('dsh-excalidraw/editor').component;
-  const tree = body({ sessionId: 'session-1', t: (key) => key, useTabInfo: () => ({ tab: { title: 'Excalidraw' } }) });
+  const outer = body({ sessionId: 'session-1', t: (key) => key, useTabInfo: () => ({ tab: { title: 'Excalidraw' } }) });
+  const tree = typeof outer.type === 'function' ? outer.type(outer.props) : outer;
   const bar = tree.children.find((child) => child !== null && child.props?.className === 'dsh-exc-bar');
   // The presets live inside Excalidraw's own main menu (menu tunnel), not in
   // our toolbar, so the header keeps only the actions it already had.
@@ -1109,3 +1121,70 @@ test('selection bounds drive zoom-to-selection (round 20)', () => {
   assert.equal(Math.round(rotated.maxY - rotated.minY), 100);
 })
 
+test('initial scene: an existing request wins, otherwise the newest saved scene, never a phantom default', () => {
+  const { mod } = loadBundle();
+  const t = mod.factory(() => makeReactStub()).__test.editor;
+  const rows = [
+    { slug: 'old', name: 'Old', updatedAt: 10 },
+    { slug: 'fresh', name: 'Fresh', updatedAt: 30 },
+    { slug: 'middle', name: 'Middle', updatedAt: 20 },
+  ];
+  assert.equal(t.pickInitialSlug(rows), 'fresh', 'no request: newest saved scene');
+  assert.equal(t.pickInitialSlug(rows, 'old'), 'old', 'a requested scene that exists wins');
+  assert.equal(t.pickInitialSlug(rows, 'missing'), 'fresh', 'a stale request falls back to a real scene');
+  assert.equal(t.pickInitialSlug([], undefined), undefined, 'empty workspace => unsaved draft');
+  assert.equal(t.pickInitialSlug([{ slug: 'only', updatedAt: 1 }], 'architecture'), 'only',
+    'a workspace without "architecture" opens its saved scene instead of an empty phantom');
+  assert.equal(t.pickInitialSlug(null, 'x'), undefined);
+});
+
+test('creating scenes never reuses an existing slug', () => {
+  const { mod } = loadBundle();
+  const t = mod.factory(() => makeReactStub()).__test.editor;
+  assert.equal(t.uniqueSlug('diagram', []), 'diagram');
+  assert.equal(t.uniqueSlug('diagram', [{ slug: 'diagram' }]), 'diagram-2');
+  assert.equal(t.uniqueSlug('diagram', [{ slug: 'diagram' }, { slug: 'diagram-2' }]), 'diagram-3');
+  assert.equal(t.uniqueSlug('x'.repeat(64), [{ slug: 'x'.repeat(64) }]).length, 58, 'shapecap: stem + suffix stays within 64');
+});
+
+test('file addresses: the editor claims workspace .excalidraw resources', () => {
+  const { mod } = loadBundle();
+  const t = mod.factory(() => makeReactStub()).__test.editor;
+  assert.equal(
+    t.filePathOfAddress('dsh-resource://file/session/s1/C%3A/work/.dsh/excalidraw/flow%20one.excalidraw'),
+    'C:/work/.dsh/excalidraw/flow one.excalidraw',
+  );
+  assert.equal(
+    t.filePathOfAddress('dsh-resource://file/absolute/home/me/notes.excalidraw'),
+    '/home/me/notes.excalidraw',
+  );
+  assert.equal(t.filePathOfAddress('dsh-resource://file/absolute//server/share/a.excalidraw'), '//server/share/a.excalidraw');
+  assert.equal(t.filePathOfAddress('sidebar://excalidraw'), undefined);
+  assert.equal(t.filePathOfTab({ title: 'x', navigation: { address: 'sidebar://excalidraw', params: {} } }), undefined);
+  assert.equal(t.basenameOfFile('C:\\work\\diagrams\\flow.excalidraw'), 'flow.excalidraw');
+  assert.equal(t.basenameOfFile('/a/b/flow%20one.excalidraw'), 'flow one.excalidraw');
+});
+
+test('sidebarRight focus opens the page with the slug, only for the on-screen session', () => {
+  const { mod } = loadBundle();
+  const t = mod.factory(() => makeReactStub()).__test;
+  const calls = [];
+  let mounted = 'session-1';
+  const ctx = {
+    get: (name) => (name === 'sidebarRight'
+      ? { mounted: { getSnapshot: () => mounted }, openTab: (kind, options) => calls.push([kind, options]) }
+      : undefined),
+  };
+  assert.equal(t.openRightbarPage(ctx, { sessionId: 'session-1', at: 7, slug: 'diagram' }), true);
+  assert.deepEqual(calls, [['excalidraw', { params: { slug: 'diagram' } }]]);
+  // A focus for another session waits until that session is on screen.
+  mounted = 'session-2';
+  assert.equal(t.openRightbarPage(ctx, { sessionId: 'session-1', at: 8, slug: 'architecture' }), false);
+  assert.equal(calls.length, 1);
+  // An old host without sidebarRight falls back to activateNativeView; an
+  // older focus without a slug still opens the page without params.
+  assert.equal(t.openRightbarPage({ get: () => undefined }, { sessionId: 'session-1', at: 9 }), undefined);
+  mounted = 'session-1';
+  assert.equal(t.openRightbarPage(ctx, { sessionId: 'session-1', at: 9 }), true);
+  assert.deepEqual(calls[1], ['excalidraw', undefined]);
+});
