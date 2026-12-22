@@ -524,6 +524,12 @@ test('the editor reports its scene and excalidraw_current answers from that repo
   const explicit = await tool.execute({ slug: 'first' }, { signal: { throwIfAborted() {} } })
   assert.equal(explicit.active, false)
   assert.equal(explicit.slug, 'first')
+  // If the reported workspace file disappears, the tool must not pass off an
+  // unrelated stored scene as the active one.
+  await rm(liveFile, { force: true })
+  const gone = await tool.execute({}, { signal: { throwIfAborted() {} } })
+  assert.equal(gone.ok, false)
+  assert.equal(gone.error, 'no-scene')
 })
 
 test('scenes/scene/rev expose a seeded scene with ETag and 304', async (t) => {
@@ -1369,4 +1375,45 @@ test('the file route honours maxSceneBytes on read and save', async (t) => {
   assert.equal(saved.statusCode, 413)
   assert.equal(json(saved).error, 'scene-too-large')
   assert.equal(JSON.parse(await readFile(small, 'utf8')).elements.length, 0)
+})
+
+test('creating a scene with create:true is atomic: an existing slug answers 409 and stays untouched', async (t) => {
+  const { state, cwd } = await mount(t)
+  const store = createStore({ root: join(cwd, '.dsh/excalidraw'), watch: false })
+  await store.writeScene({ slug: 'architecture', name: 'Architecture', document: DOCUMENT })
+  store.close()
+
+  const collision = await call(state, ROUTE_PATHS.save, {
+    url: `${ROUTE_PATHS.save}?session=session-1`,
+    method: 'POST',
+    body: { session: 'session-1', slug: 'architecture', name: 'architecture', create: true, scene: { type: 'excalidraw', elements: [], appState: {}, files: {} } },
+  })
+  assert.equal(collision.statusCode, 409)
+  assert.equal(json(collision).error, 'conflict')
+  assert.equal(JSON.parse(await readFile(join(cwd, '.dsh/excalidraw/architecture.excalidraw'), 'utf8')).elements.length, 1, 'the existing scene is untouched')
+
+  const created = await call(state, ROUTE_PATHS.save, {
+    url: `${ROUTE_PATHS.save}?session=session-1`,
+    method: 'POST',
+    body: { session: 'session-1', slug: 'architecture-2', name: 'architecture', create: true, scene: { type: 'excalidraw', elements: [], appState: {}, files: {} } },
+  })
+  assert.equal(created.statusCode, 200, created.body)
+  assert.equal(json(created).slug, 'architecture-2')
+})
+
+test('two concurrent saves of one file with the same base cannot both win', async (t) => {
+  const { state, cwd } = await mount(t)
+  const path = join(cwd, 'race.excalidraw')
+  const scene = { type: 'excalidraw', version: 2, elements: [{ id: 'base', type: 'rectangle' }], appState: {}, files: {} }
+  await writeFile(path, JSON.stringify(scene))
+  const opened = json(await call(state, ROUTE_PATHS.file, { url: `${ROUTE_PATHS.file}?path=${encodeURIComponent('race.excalidraw')}` }))
+  const attempt = (id) => call(state, ROUTE_PATHS.file, {
+    method: 'POST',
+    body: { session: 'session-1', path: 'race.excalidraw', base: opened.etag, scene: { ...scene, elements: [{ id, type: 'ellipse' }] } },
+  })
+  const [first, second] = await Promise.all([attempt('winner-a'), attempt('winner-b')])
+  assert.deepEqual([first.statusCode, second.statusCode].sort(), [200, 409], `${first.body} | ${second.body}`)
+  const onDisk = JSON.parse(await readFile(path, 'utf8'))
+  const winner = first.statusCode === 200 ? 'winner-a' : 'winner-b'
+  assert.deepEqual(onDisk.elements.map((element) => element.id), [winner], 'exactly one save won and the file matches it')
 })

@@ -1160,9 +1160,15 @@ test('file addresses: the editor claims workspace .excalidraw resources', () => 
   );
   assert.equal(t.filePathOfAddress('dsh-resource://file/absolute//server/share/a.excalidraw'), '//server/share/a.excalidraw');
   assert.equal(t.filePathOfAddress('sidebar://excalidraw'), undefined);
+  assert.deepEqual(
+    t.fileResourceOfAddress('dsh-resource://file/session/other-session/C%3A/work/a.excalidraw'),
+    { sessionId: 'other-session', path: 'C:/work/a.excalidraw' },
+    'the session encoded in the address is kept for /api/file',
+  );
   assert.equal(t.filePathOfTab({ title: 'x', navigation: { address: 'sidebar://excalidraw', params: {} } }), undefined);
   assert.equal(t.basenameOfFile('C:\\work\\diagrams\\flow.excalidraw'), 'flow.excalidraw');
-  assert.equal(t.basenameOfFile('/a/b/flow%20one.excalidraw'), 'flow one.excalidraw');
+  assert.equal(t.basenameOfFile('/a/b/flow one.excalidraw'), 'flow one.excalidraw');
+  assert.equal(t.basenameOfFile('/a/b/report%20final.excalidraw'), 'report%20final.excalidraw', 'an already-decoded name is not decoded twice');
 });
 
 test('sidebarRight focus opens the page with the slug, only for the on-screen session', () => {

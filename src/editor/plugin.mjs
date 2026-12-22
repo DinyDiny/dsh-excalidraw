@@ -170,6 +170,7 @@ const DICT = {
     'new.name': 'Scene name',
     create: 'Create',
     cancel: 'Cancel',
+    retry: 'Retry',
     delete: 'Delete',
     'delete.ask': 'Delete this scene?',
     'delete.failed': 'Could not delete the scene',
@@ -212,6 +213,7 @@ const DICT = {
     'new.name': '场景名称',
     create: '创建',
     cancel: '取消',
+    retry: '重试',
     delete: '删除',
     'delete.ask': '删除这个场景？',
     'delete.failed': '无法删除场景',
@@ -321,11 +323,13 @@ function slugOfTab(tab) {
 }
 
 /**
- * The workspace path a `dsh-resource://file/...` address names, or `undefined`
- * for a page address. The sidebar's file tree hands us the address in
- * `navigation.address`; the same shape as DSH's own file viewer.
+ * The workspace file a `dsh-resource://file/...` address names, or `undefined`
+ * for a page address: `{ sessionId?, path }`. The sidebar's file tree hands us
+ * the address in `navigation.address`; the same shape as DSH's own file viewer.
+ * A session-scoped address names the session whose workspace resolves `path`,
+ * and that session is authoritative for `/excalidraw/api/file`.
  */
-function filePathOfAddress(address) {
+function fileResourceOfAddress(address) {
   if (typeof address !== 'string') return undefined
   const prefix = 'dsh-resource://file/'
   if (!address.startsWith(prefix)) return undefined
@@ -336,15 +340,15 @@ function filePathOfAddress(address) {
     if (scope === 'session') {
       const sessionId = parts.shift()
       if (sessionId === undefined || sessionId === '' || parts.length === 0) return undefined
-      return parts.join('/')
+      return { sessionId, path: parts.join('/') }
     }
     if (scope === 'absolute') {
       const unc = parts[0] === '' && parts.length > 1
       const segments = unc ? parts.slice(1) : parts
       if (segments.length === 0 || segments[0] === '') return undefined
       const joined = segments.join('/')
-      if (unc) return `//${joined}`
-      return /^[A-Za-z]:$/.test(segments[0]) ? joined : `/${joined}`
+      if (unc) return { path: `//${joined}` }
+      return { path: /^[A-Za-z]:$/.test(segments[0]) ? joined : `/${joined}` }
     }
   } catch {
     /* malformed percent escape: not a file address */
@@ -352,25 +356,30 @@ function filePathOfAddress(address) {
   return undefined
 }
 
-/** The workspace file a resource tab is showing, if it is one. */
-function filePathOfTab(tab) {
+/** The path a `dsh-resource://file/...` address names (test/helper convenience). */
+function filePathOfAddress(address) {
+  return fileResourceOfAddress(address)?.path
+}
+
+/** The workspace file resource a tab is showing, if it is one. */
+function fileResourceOfTab(tab) {
   const navigation = navigationOfTab(tab)
   const address = typeof navigation?.address === 'string' && navigation.address !== ''
     ? navigation.address
     : (typeof tab?.contentId === 'string' ? tab.contentId : undefined)
-  return filePathOfAddress(address)
+  return fileResourceOfAddress(address)
 }
 
-/** Last path segment of a file path or address, decoded when possible. */
+/** The workspace path a resource tab is showing, if it is one. */
+function filePathOfTab(tab) {
+  return fileResourceOfTab(tab)?.path
+}
+
+/** Last path segment of an already-decoded file path. */
 function basenameOfFile(path) {
   if (typeof path !== 'string') return ''
   const trimmed = path.replace(/[\\/]+$/, '')
-  const name = trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1)
-  try {
-    return decodeURIComponent(name)
-  } catch {
-    return name
-  }
+  return trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1)
 }
 
 /**
@@ -560,10 +569,13 @@ export function createEditorPlugin(React, options = {}) {
    * presets) and the standard UI options; the owner supplies persistence.
    */
   function ExcalidrawSurface(props) {
-    const { library, loaded, body, dark, editorLanguage, background, chooseBackground, t, apiRef, onChange, report, remountKey } = props
+    const { library, loaded, body, dark, editorLanguage, background, chooseBackground, t, apiRef, onChange, report, remountKey, loadError } = props
     if (library === null) {
       const detail = loaded.error instanceof Error ? loaded.error.message : String(loaded.error ?? '')
       return h('div', { className: 'dsh-exc-hint' }, `${t('editor.unavailable')}${detail === '' ? '' : ` ${detail}`}`)
+    }
+    if (typeof loadError === 'string' && loadError !== '') {
+      return h('div', { className: 'dsh-exc-hint dsh-exc-hint-error', role: 'alert' }, `${t('load.failed')}: ${loadError}`)
     }
     if (body === null) return h('div', { className: 'dsh-exc-hint' }, t('loading'))
     const backgroundOptions = BACKGROUND_PRESETS.filter((preset) => typeof preset.color === 'string')
@@ -768,6 +780,8 @@ export function createEditorPlugin(React, options = {}) {
     const [creating, setCreating] = useState(false)
     const [confirmingDelete, setConfirmingDelete] = useState(false)
     const [draft, setDraft] = useState('')
+    const [loadError, setLoadError] = useState('')
+    const [loadAttempt, setLoadAttempt] = useState(0)
 
     const apiRef = useRef(null)
     const sceneRef = useRef({ slug: initialSlugRef.current, revision: 0, loaded: false })
@@ -840,6 +854,8 @@ export function createEditorPlugin(React, options = {}) {
         const seq = ++loadSeqRef.current
         readyRef.current = false
         setStatus('loading')
+        setProblem('')
+        setLoadError('')
         try {
           const listed = await getJson('/scenes', { session: sessionId })
           if (stopped || seq !== loadSeqRef.current) return
@@ -862,9 +878,11 @@ export function createEditorPlugin(React, options = {}) {
             setBody({ elements: [], appState: {}, files: {}, slug: 'architecture' })
             setStatus('saved')
             setProblem('')
+            setLoadError('')
             readyRef.current = true
             return
           }
+          setSlug(wanted)
           const loadedScene = await loadScene(wanted)
           if (stopped || seq !== loadSeqRef.current) return
           sceneRef.current.slug = wanted
@@ -874,24 +892,29 @@ export function createEditorPlugin(React, options = {}) {
           setBody(loadedScene)
           setStatus('saved')
           setProblem('')
+          setLoadError('')
           readyRef.current = true
         } catch (error) {
-          if (stopped) return
-          savedVersionRef.current = versionOf([])
-          sceneRef.current.slug = initialSlugRef.current
+          if (stopped || seq !== loadSeqRef.current) return
+          // Never turn a failed read into an empty draft under an existing
+          // slug: the next stroke would overwrite the unread scene. Leave the
+          // canvas on an error state until a retry succeeds.
+          const message = error instanceof Error ? error.message : String(error)
+          dirtyRef.current = false
+          savedVersionRef.current = null
           sceneRef.current.loaded = false
-          setSlug(initialSlugRef.current)
-          setBody({ elements: [], appState: {}, files: {}, slug: initialSlugRef.current })
-          setStatus('saved')
-          setProblem(`${t('load.failed')}: ${error instanceof Error ? error.message : String(error)}`)
-          readyRef.current = true
+          setBody(null)
+          setStatus('idle')
+          setProblem(`${t('load.failed')}: ${message}`)
+          setLoadError(message)
+          readyRef.current = false
         }
       })()
       return () => {
         stopped = true
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sessionId])
+    }, [sessionId, loadAttempt])
 
     const performSave = useCallback(async () => {
       const api = apiRef.current
@@ -1004,6 +1027,26 @@ export function createEditorPlugin(React, options = {}) {
       postJson('/active', { session: sessionId, slug: body.slug, name: body.slug }).catch(() => {})
     }, [body, sessionId, tab?.visible])
 
+    // Learn the pointer that was already on disk at mount right away, so a
+    // focus written just after mounting is not mistaken for history by the
+    // first 1.5 s poll. A failure lets the poll establish the baseline instead.
+    useEffect(() => {
+      let stopped = false
+      ;(async () => {
+        try {
+          const snapshot = await getJson('/rev', { session: sessionId })
+          if (stopped || lastFocusRef.current !== undefined) return
+          const focus = snapshot?.focus
+          lastFocusRef.current = focus !== null && typeof focus === 'object' && Number.isFinite(focus.at) ? focus.at : null
+        } catch {
+          /* the poll establishes the baseline on its first tick */
+        }
+      })()
+      return () => {
+        stopped = true
+      }
+    }, [sessionId])
+
     // Poll the store revision: a host write (an agent tool, another editor)
     // reloads the canvas unless the user has unsaved work, which raises a
     // banner instead. A revision whose document is identical to ours is only
@@ -1110,6 +1153,7 @@ export function createEditorPlugin(React, options = {}) {
       switchingRef.current = true
       setStatus('loading')
       setConflict(false)
+      setLoadError('')
       try {
         const loadedScene = await loadScene(target)
         if (seq !== loadSeqRef.current || aliveRef.current !== true) return false
@@ -1120,6 +1164,7 @@ export function createEditorPlugin(React, options = {}) {
         setBody(loadedScene)
         setStatus('saved')
         setProblem('')
+        setLoadError('')
         refreshList()
         return true
       } catch (error) {
@@ -1127,8 +1172,15 @@ export function createEditorPlugin(React, options = {}) {
           // A missing or unreadable scene keeps the current canvas intact and
           // explains itself; it must not silently become an empty document
           // that the next stroke would save under the missing scene's name.
-          setStatus('saved')
-          setProblem(`${t('load.failed')}: ${error instanceof Error ? error.message : String(error)}`)
+          const message = error instanceof Error ? error.message : String(error)
+          setProblem(`${t('load.failed')}: ${message}`)
+          if (apiRef.current === null || apiRef.current === undefined) {
+            setStatus('idle')
+            setBody(null)
+            setLoadError(message)
+          } else {
+            setStatus('saved')
+          }
         }
         return false
       } finally {
@@ -1166,18 +1218,35 @@ export function createEditorPlugin(React, options = {}) {
         if (saved !== true) return
       }
       // Never overwrite an existing scene that slugifies to the same name:
-      // "diagram" twice becomes "diagram-2", not data loss.
-      const nextSlug = uniqueSlug(slugify(name, 'diagram'), scenes)
+      // "diagram" twice becomes "diagram-2", not data loss. The server's
+      // `create` flag is the race-free guard; a 409 refreshes the list and
+      // tries the next free suffix.
+      const baseSlug = slugify(name, 'diagram')
+      let items = scenes
+      let nextSlug = uniqueSlug(baseSlug, items)
+      let written
       const seq = ++loadSeqRef.current
       switchingRef.current = true
       try {
-        const written = await postJson('/save', {
-          session: sessionId,
-          slug: nextSlug,
-          name,
-          source: 'editor',
-          scene: { type: 'excalidraw', version: 2, source: 'dsh-excalidraw', elements: [], appState: {}, files: {} },
-        })
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            written = await postJson('/save', {
+              session: sessionId,
+              slug: nextSlug,
+              name,
+              create: true,
+              source: 'editor',
+              scene: { type: 'excalidraw', version: 2, source: 'dsh-excalidraw', elements: [], appState: {}, files: {} },
+            })
+            break
+          } catch (error) {
+            const collision = error?.status === 409 || error?.code === 'conflict'
+            if (!collision || attempt >= 5) throw error
+            const listed = await getJson('/scenes', { session: sessionId }).catch(() => null)
+            if (Array.isArray(listed?.items)) items = listed.items
+            nextSlug = uniqueSlug(baseSlug, items)
+          }
+        }
         if (seq !== loadSeqRef.current || aliveRef.current !== true) return
         sceneRef.current.slug = typeof written?.slug === 'string' ? written.slug : nextSlug
         sceneRef.current.loaded = true
@@ -1187,6 +1256,7 @@ export function createEditorPlugin(React, options = {}) {
         setBody({ elements: [], appState: {}, files: {}, slug: sceneRef.current.slug })
         setStatus('saved')
         setProblem('')
+        setLoadError('')
         setCreating(false)
         setDraft('')
         refreshList()
@@ -1370,7 +1440,7 @@ export function createEditorPlugin(React, options = {}) {
         title: draftTab ? label : `${label} · ${entry.slug}`,
         'data-scene-slug': entry.slug,
         onClick: draftTab ? undefined : () => { switchTo(entry.slug) },
-      }, label)
+      }, h('span', { className: 'dsh-exc-tab-label' }, label))
     }))
 
     const bar = confirmingDelete
@@ -1446,7 +1516,7 @@ export function createEditorPlugin(React, options = {}) {
       )
 
     const banner = conflict
-      ? h('div', { className: 'dsh-exc-banner' },
+      ? h('div', { className: 'dsh-exc-banner', role: 'alert' },
           h('span', null, t('reload.banner')),
           h('button', { type: 'button', className: 'dsh-exc-button', onClick: onReload }, t('reload.action')),
         )
@@ -1463,6 +1533,7 @@ export function createEditorPlugin(React, options = {}) {
       t,
       apiRef,
       remountKey: body === null ? 'loading' : body.slug,
+      loadError,
       report,
       onChange: (elements) => {
         // Ignore the echo of a host write, and the pan/zoom/selection
@@ -1481,7 +1552,14 @@ export function createEditorPlugin(React, options = {}) {
       'data-app-theme': dark ? 'dark' : 'light',
     },
       bar,
-      problem === '' ? null : h('div', { className: 'dsh-exc-problem', role: 'alert' }, problem),
+      problem === '' ? null : h('div', { className: 'dsh-exc-problem', role: 'alert' },
+        h('span', { className: 'dsh-exc-problem-text' }, problem),
+        loadError === '' ? null : h('button', {
+          type: 'button',
+          className: 'dsh-exc-button',
+          onClick: () => setLoadAttempt((attempt) => attempt + 1),
+        }, t('retry')),
+      ),
       banner,
       canvas,
     )
@@ -1494,8 +1572,10 @@ export function createEditorPlugin(React, options = {}) {
    */
   function EditorBody(props) {
     const tab = typeof props.useTabInfo === 'function' ? props.useTabInfo().tab : undefined
-    const filePath = filePathOfTab(tab)
-    if (filePath !== undefined) return h(FileEditor, { ...props, key: `file:${filePath}`, filePath })
+    const resource = fileResourceOfTab(tab)
+    if (resource !== undefined) {
+      return h(FileEditor, { ...props, key: `file:${resource.sessionId ?? ''}:${resource.path}`, filePath: resource.path, resourceSessionId: resource.sessionId })
+    }
     return h(LibraryEditor, props)
   }
 
@@ -1508,6 +1588,10 @@ export function createEditorPlugin(React, options = {}) {
   function FileEditor(props) {
     useEffect(() => styleElement(css), [])
     const sessionId = props.sessionId
+    // The resource address names the session whose workspace resolves the
+    // file; it is authoritative for /file (tabs, links and cross-session
+    // references), while diagnostics/active reports belong to the owning tab.
+    const fileSessionId = props.resourceSessionId ?? sessionId
     const filePath = props.filePath
     const fileName = basenameOfFile(filePath)
     const tab = typeof props.useTabInfo === 'function' ? props.useTabInfo().tab : undefined
@@ -1564,9 +1648,12 @@ export function createEditorPlugin(React, options = {}) {
     const [status, setStatus] = useState('loading')
     const [problem, setProblem] = useState('')
     const [conflict, setConflict] = useState(false)
+    const [loadError, setLoadError] = useState('')
+    const [loadAttempt, setLoadAttempt] = useState(0)
+    const [reloadSeq, setReloadSeq] = useState(0)
     const apiRef = useRef(null)
     const aliveRef = useRef(true)
-    const fileRef = useRef({ etag: '', savedVersion: null, dirty: false, saving: false, applying: false, timer: null })
+    const fileRef = useRef({ etag: '', savedVersion: null, dirty: false, saving: false, timer: null, generation: 0 })
     const saveRef = useRef(null)
     const saveChainRef = useRef(Promise.resolve(true))
     const versionOf = (elements) => {
@@ -1584,42 +1671,44 @@ export function createEditorPlugin(React, options = {}) {
       }
     }, [])
 
-    // Apply a document fetched from disk to the live editor (or to initial
-    // state on the first load), and make it the clean baseline.
+    // Apply a document fetched from disk and make it the clean baseline.
+    // Excalidraw's updateScene only replaces elements (not embedded files or
+    // appState), so a document adopted after mount remounts the editor with
+    // the full initialData and starts from a clean history.
     const adoptDocument = useCallback((scene) => {
       const doc = normalizeDocument(scene)
       const version = versionOf(doc.elements)
       fileRef.current.savedVersion = version
-      const api = apiRef.current
-      if (api !== null && api !== undefined && typeof api.updateScene === 'function') {
-        fileRef.current.applying = true
-        try {
-          api.updateScene({ elements: doc.elements, commitToHistory: false })
-        } finally {
-          setTimeout(() => {
-            fileRef.current.applying = false
-          }, 0)
-        }
-      }
       setBody({ ...doc, slug: filePath })
+      if (apiRef.current !== null && apiRef.current !== undefined) {
+        apiRef.current = null
+        setReloadSeq((value) => value + 1)
+      }
       return version
     }, [filePath])
 
     useEffect(() => {
       let stopped = false
       ;(async () => {
+        setStatus('loading')
+        setProblem('')
+        setLoadError('')
         try {
-          const stored = await getJson('/file', { session: sessionId, path: filePath })
+          const stored = await getJson('/file', { session: fileSessionId, path: filePath })
           if (stopped) return
           fileRef.current.etag = typeof stored.etag === 'string' ? stored.etag : ''
           fileRef.current.dirty = false
           adoptDocument(stored.scene)
           setStatus('saved')
           setProblem('')
+          setLoadError('')
         } catch (error) {
           if (stopped) return
+          const message = error instanceof Error ? error.message : String(error)
+          fileRef.current.dirty = false
           setStatus('failed')
-          setProblem(`${t('load.failed')}: ${error instanceof Error ? error.message : String(error)}`)
+          setProblem(`${t('load.failed')}: ${message}`)
+          setLoadError(message)
         }
       })()
       return () => {
@@ -1631,7 +1720,7 @@ export function createEditorPlugin(React, options = {}) {
         if (fileRef.current.dirty === true) saveRef.current?.()
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sessionId, filePath])
+    }, [fileSessionId, filePath, loadAttempt])
 
     // Report the workspace file this tab shows, so `excalidraw_current` reads
     // the file the user is looking at instead of the last stored scene. A
@@ -1657,7 +1746,7 @@ export function createEditorPlugin(React, options = {}) {
       try {
         const scene = JSON.parse(library.serializeAsJSON(elements, api.getAppState(), api.getFiles(), 'local'))
         const written = await postJson('/file', {
-          session: sessionId,
+          session: fileSessionId,
           path: filePath,
           base: fileRef.current.etag,
           scene,
@@ -1696,7 +1785,7 @@ export function createEditorPlugin(React, options = {}) {
       } finally {
         fileRef.current.saving = false
       }
-    }, [sessionId, filePath, library, t])
+    }, [fileSessionId, filePath, library, t])
 
     const saveFile = useCallback(() => {
       const run = saveChainRef.current.then(() => performSave())
@@ -1709,9 +1798,9 @@ export function createEditorPlugin(React, options = {}) {
     }, [saveFile])
 
     const handleChange = useCallback((elements) => {
-      if (fileRef.current.applying === true) return
       if (versionOf(elements) === fileRef.current.savedVersion) return
       fileRef.current.dirty = true
+      fileRef.current.generation += 1
       setStatus('dirty')
       if (fileRef.current.timer !== null) clearTimeout(fileRef.current.timer)
       fileRef.current.timer = setTimeout(() => {
@@ -1731,14 +1820,28 @@ export function createEditorPlugin(React, options = {}) {
           timer = setTimeout(tick, 2000)
           return
         }
+        if (fileRef.current.etag === '') {
+          // Never loaded (the error banner owns recovery); polling a file this
+          // tab has no baseline for could silently mount a document underneath
+          // the error state.
+          timer = setTimeout(tick, 2000)
+          return
+        }
         try {
-          const meta = await getJson('/file', { session: sessionId, path: filePath, meta: '1' })
+          const meta = await getJson('/file', { session: fileSessionId, path: filePath, meta: '1' })
           if (!stopped && typeof meta?.etag === 'string' && meta.etag !== fileRef.current.etag) {
             if (fileRef.current.dirty === true || fileRef.current.saving === true || fileRef.current.timer !== null) {
               setConflict(true)
             } else {
-              const stored = await getJson('/file', { session: sessionId, path: filePath })
-              if (!stopped) {
+              const generation = fileRef.current.generation
+              const stored = await getJson('/file', { session: fileSessionId, path: filePath })
+              const edited = fileRef.current.dirty === true || fileRef.current.saving === true
+                || fileRef.current.timer !== null || fileRef.current.generation !== generation
+              if (!stopped && edited) {
+                // A stroke landed while the clean reload was in flight: keep it
+                // and ask before replacing the canvas with the external bytes.
+                setConflict(true)
+              } else if (!stopped) {
                 fileRef.current.etag = typeof stored.etag === 'string' ? stored.etag : ''
                 adoptDocument(stored.scene)
                 fileRef.current.dirty = false
@@ -1757,7 +1860,7 @@ export function createEditorPlugin(React, options = {}) {
         stopped = true
         if (timer !== null) clearTimeout(timer)
       }
-    }, [sessionId, filePath, adoptDocument])
+    }, [fileSessionId, filePath, adoptDocument])
 
     const onReload = useCallback(async () => {
       try {
@@ -1766,17 +1869,18 @@ export function createEditorPlugin(React, options = {}) {
           fileRef.current.timer = null
         }
         await saveChainRef.current
-        const stored = await getJson('/file', { session: sessionId, path: filePath })
+        const stored = await getJson('/file', { session: fileSessionId, path: filePath })
         fileRef.current.etag = typeof stored.etag === 'string' ? stored.etag : ''
         adoptDocument(stored.scene)
         fileRef.current.dirty = false
         setConflict(false)
         setStatus('saved')
         setProblem('')
+        setLoadError('')
       } catch (error) {
         setProblem(`${t('load.failed')}: ${error instanceof Error ? error.message : String(error)}`)
       }
-    }, [sessionId, filePath, adoptDocument, t])
+    }, [fileSessionId, filePath, adoptDocument, t])
 
     const chooseBackground = (next) => {
       const choice = presetById(next).id
@@ -1854,7 +1958,7 @@ export function createEditorPlugin(React, options = {}) {
     )
 
     const banner = conflict
-      ? h('div', { className: 'dsh-exc-banner' },
+      ? h('div', { className: 'dsh-exc-banner', role: 'alert' },
           h('span', null, t('file.changed')),
           h('button', { type: 'button', className: 'dsh-exc-button', onClick: onReload }, t('file.reload')),
         )
@@ -1870,7 +1974,8 @@ export function createEditorPlugin(React, options = {}) {
       chooseBackground,
       t,
       apiRef,
-      remountKey: `file:${filePath}`,
+      remountKey: `file:${filePath}:${reloadSeq}`,
+      loadError,
       report,
       onChange: handleChange,
     })
@@ -1881,7 +1986,14 @@ export function createEditorPlugin(React, options = {}) {
       'data-file-mode': 'true',
     },
       bar,
-      problem === '' ? null : h('div', { className: 'dsh-exc-problem', role: 'alert' }, problem),
+      problem === '' ? null : h('div', { className: 'dsh-exc-problem', role: 'alert' },
+        h('span', { className: 'dsh-exc-problem-text' }, problem),
+        loadError === '' ? null : h('button', {
+          type: 'button',
+          className: 'dsh-exc-button',
+          onClick: () => setLoadAttempt((attempt) => attempt + 1),
+        }, t('retry')),
+      ),
       banner,
       canvas,
     )
@@ -1903,6 +2015,8 @@ export function createEditorPlugin(React, options = {}) {
       uniqueSlug,
       filePathOfAddress,
       filePathOfTab,
+      fileResourceOfAddress,
+      fileResourceOfTab,
       basenameOfFile,
     },
     apply(ctx) {

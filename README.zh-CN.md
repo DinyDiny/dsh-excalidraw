@@ -44,7 +44,7 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # 本地 clo
 
 - **真编辑器，不是查看器。** 侧边栏 tab 挂载的就是 `@excalidraw/excalidraw`：全部工具、图形、箭头绑定、文本、frame、图片和导出选项。
 - **已保存的场景是标签页。** 工作区里的每个场景都是编辑器顶部的一枚横向标签，点一下即可打开，`+` 新建。新开编辑器会直接载入最新的已保存场景（或智能体指定的那个），不会再出现「名字是别的文件、画布却是空白」的幽灵场景。
-- **从文件树打开已保存的文件。** 在 DSH 的工作区文件面板里点击任意 `.excalidraw` 文件，就会用这个编辑器打开；编辑自动写回同一个文件，外部改动则弹出重新载入提示，绝不悄悄覆盖。
+- **从文件树打开已保存的文件。** 在 DSH 0.3+ 的工作区文件面板里点击任意 `.excalidraw` 文件，就会用这个编辑器打开；编辑自动写回同一个文件：没有未保存修改时会自动采纳外部改动，有未保存修改时则弹出重新载入提示，绝不覆盖你正在画的内容。
 - **场景就是普通文件。** `<workspace>/.dsh/excalidraw/<slug>.excalidraw` 是标准 Excalidraw JSON —— 可以 diff、提交、用 Excalidraw 打开，智能体也直接读。
 - **双向实时。** 编辑防抖后原子写入、版本号单调递增；反过来你从任何地方改文件，打开的画布会自动采纳，并询问是否保留尚未保存的笔画。
 - **零成本的只读视图。** 对话视图里的 **Excalidraw** 用同一个纯 SVG 渲染器，不加载编辑器 bundle，原生 DSH 也能看。
@@ -101,7 +101,7 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # 本地 clo
 
 ## 环境要求
 
-- **DSH** `>= 0.2.1-rc.1 < 0.4.0`。编辑器 tab 依赖 DSH 的右侧边栏；只读 SVG 视图在原生 DSH 上就能用。
+- **DSH** `>= 0.2.1-rc.1 < 0.4.0`。编辑器 tab 与工作区文件打开依赖 DSH 0.3+ 的右侧边栏；只读 SVG 视图在原生 DSH 上就能用（0.2.x 请用 `excalidraw_open` / `excalidraw_import` 打开场景库中的场景）。
 - **Node.js** `>= 22.19`。
 - **Excalidraw+** 可选 —— 只有 `excalidraw_refresh` 需要。
 

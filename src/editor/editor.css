@@ -90,12 +90,17 @@
   padding: 1px 0;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-border-l2) transparent;
 }
 
 .dsh-exc-tabs::-webkit-scrollbar {
-  display: none;
+  height: 4px;
+}
+
+.dsh-exc-tabs::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--dsw-alias-border-l2);
 }
 
 .dsh-exc-tab {
@@ -116,9 +121,14 @@
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.dsh-exc-tab-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
 .dsh-exc-tab.is-active {
@@ -393,6 +403,15 @@
 }
 
 .dsh-exc-problem {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dsh-exc-problem-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dsh-exc-hint-error {
   color: var(--dsw-alias-state-error-primary);
 }
 

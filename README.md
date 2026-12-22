@@ -46,7 +46,7 @@ dsh plugin --profile desktop add ./dsh-excalidraw                   # a local cl
 
 - **The real editor, not a viewer.** The sidebar tab mounts `@excalidraw/excalidraw`: every tool, shape, arrow binding, text, frame, image and export option.
 - **Saved scenes are tabs.** Every scene in the workspace sits in a horizontal tab strip at the top of the editor — click one to open it, `+` to create another. A fresh tab opens the newest saved scene (or the one an agent asked for), never an empty scene under another file's name.
-- **Open saved files from the file tree.** Click any `.excalidraw` file in DSH's workspace files and it opens in this editor. Edits autosave back to that same file; if it changes on disk meanwhile, a banner offers to reload instead of overwriting it.
+- **Open saved files from the file tree.** On DSH 0.3+, click any `.excalidraw` file in DSH's workspace files and it opens in this editor. Edits autosave back to that same file: a clean tab adopts external changes automatically, while unsaved edits raise a reload banner instead of being overwritten.
 - **Scenes are ordinary files.** `<workspace>/.dsh/excalidraw/<slug>.excalidraw` is plain Excalidraw JSON — diff it, commit it, open it in the Excalidraw app, or let the agent read it.
 - **Live in both directions.** Edits autosave atomically under a monotonic revision; write the file from anywhere and the open canvas adopts it, offering to keep unsaved strokes instead of discarding them.
 - **A read-only view that costs nothing.** The **Excalidraw** view next to Chat/Trajectory renders the same scenes as SVG with no editor bundle, so a stock DSH always has something to look at.
@@ -103,7 +103,7 @@ Settings → Plugins → **Excalidraw Scenes**, or the `excalidraw` row in your 
 
 ## Requirements
 
-- **DSH** `>= 0.2.1-rc.1 < 0.4.0`. The editor tab uses DSH's right sidebar; the SVG view works on a stock DSH.
+- **DSH** `>= 0.2.1-rc.1 < 0.4.0`. The editor tab and workspace-file opening use DSH 0.3+'s right sidebar; the SVG view works on a stock DSH (on 0.2.x use `excalidraw_open` / `excalidraw_import` for stored scenes).
 - **Node.js** `>= 22.19`.
 - **Excalidraw+** is optional — only `excalidraw_refresh` needs it.
 
