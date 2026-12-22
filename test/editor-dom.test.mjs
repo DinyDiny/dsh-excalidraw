@@ -136,7 +136,7 @@ function harness(options = {}) {
       return jsonResponse(200, { ok: true, slug, revision: state.revision, scenes: [...state.scenes.keys()] })
     }
     if (path === '/excalidraw/api/active') {
-      state.activeReports.push({ slug: body.slug, name: body.name, file: body.file, session: body.session })
+      state.activeReports.push({ slug: body.slug, name: body.name, file: body.file, fileSessionId: body.fileSessionId, session: body.session })
       return jsonResponse(200, { ok: true })
     }
     if (path === '/excalidraw/api/prompt') return jsonResponse(200, { enabled: false })
@@ -543,6 +543,7 @@ test('a file-backed tab that fails to load shows an error with retry instead of 
     assert.ok(fileRequests.every((request) => request.url.searchParams.get('session') === 'other-session'))
     assert.equal(h.state.activeReports.at(-1).session, 's1')
     assert.equal(h.state.activeReports.at(-1).file, filePath)
+    assert.equal(h.state.activeReports.at(-1).fileSessionId, 'other-session')
   } finally {
     await h.dispose()
   }

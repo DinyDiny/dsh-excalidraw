@@ -510,10 +510,11 @@ test('the editor reports its scene and excalidraw_current answers from that repo
   const external = await call(state, ROUTE_PATHS.active, {
     url: `${ROUTE_PATHS.active}?session=session-1`,
     method: 'POST',
-    body: { session: 'session-1', file: liveFile, name: 'live.excalidraw' },
+    body: { session: 'session-1', file: liveFile, name: 'live.excalidraw', fileSessionId: 'session-1' },
   })
   assert.equal(external.statusCode, 200, external.body)
   assert.equal(json(external).active.file, liveFile)
+  assert.equal(json(external).active.fileSessionId, 'session-1')
   const fromFile = await tool.execute({}, { signal: { throwIfAborted() {} } })
   assert.equal(fromFile.ok, true, JSON.stringify(fromFile))
   assert.equal(fromFile.active, true)
@@ -1399,6 +1400,17 @@ test('creating a scene with create:true is atomic: an existing slug answers 409 
   })
   assert.equal(created.statusCode, 200, created.body)
   assert.equal(json(created).slug, 'architecture-2')
+
+  // A legacy-named scene (`<slug>.excalidraw.json`) also owns the slug: a
+  // create must not shadow it with a new empty `<slug>.excalidraw`.
+  await writeFile(join(cwd, '.dsh/excalidraw/legacy.excalidraw.json'), JSON.stringify(DOCUMENT))
+  const legacyCollision = await call(state, ROUTE_PATHS.save, {
+    url: `${ROUTE_PATHS.save}?session=session-1`,
+    method: 'POST',
+    body: { session: 'session-1', slug: 'legacy', name: 'legacy', create: true, scene: { type: 'excalidraw', elements: [], appState: {}, files: {} } },
+  })
+  assert.equal(legacyCollision.statusCode, 409)
+  assert.equal(JSON.parse(await readFile(join(cwd, '.dsh/excalidraw/legacy.excalidraw.json'), 'utf8')).elements.length, 1)
 })
 
 test('two concurrent saves of one file with the same base cannot both win', async (t) => {

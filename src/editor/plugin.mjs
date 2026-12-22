@@ -1728,8 +1728,8 @@ export function createEditorPlugin(React, options = {}) {
     useEffect(() => {
       if (body === null || sessionId === undefined || tab?.visible === false) return
       const stem = fileName.replace(/\.excalidraw(?:\.json)?$/i, '')
-      postJson('/active', { session: sessionId, slug: stem, name: fileName, file: filePath }).catch(() => {})
-    }, [body, sessionId, filePath, fileName, tab?.visible])
+      postJson('/active', { session: sessionId, slug: stem, name: fileName, file: filePath, fileSessionId }).catch(() => {})
+    }, [body, sessionId, filePath, fileName, fileSessionId, tab?.visible])
 
     const performSave = useCallback(async () => {
       const api = apiRef.current

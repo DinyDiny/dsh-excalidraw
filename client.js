@@ -1,6 +1,6 @@
 /**
  * GENERATED FILE — edit the sources under src/ and run `npm run build`.
- * sources-signature: fd7ae82291ef8d20
+ * sources-signature: 71bd7e415f7239ac
  * Registers the dsh-excalidraw client half into DSH's browser module table.
  */
 (function () {
@@ -3416,8 +3416,8 @@ function createEditorPlugin(React, options = {}) {
     useEffect(() => {
       if (body === null || sessionId === undefined || tab?.visible === false) return
       const stem = fileName.replace(/\.excalidraw(?:\.json)?$/i, '')
-      postJson('/active', { session: sessionId, slug: stem, name: fileName, file: filePath }).catch(() => {})
-    }, [body, sessionId, filePath, fileName, tab?.visible])
+      postJson('/active', { session: sessionId, slug: stem, name: fileName, file: filePath, fileSessionId }).catch(() => {})
+    }, [body, sessionId, filePath, fileName, fileSessionId, tab?.visible])
 
     const performSave = useCallback(async () => {
       const api = apiRef.current
